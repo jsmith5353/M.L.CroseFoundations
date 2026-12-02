@@ -157,7 +157,30 @@ def login():
 def logout():
     session.clear()
     return redirect(url_for('login'))
-
+@app.route('/change-password', methods=['GET', 'POST'])
+@login_required
+def change_password():
+    if request.method == 'POST':
+        current = request.form.get('current_password')
+        new_pass = request.form.get('new_password')
+        confirm = request.form.get('confirm_password')
+        conn = get_db()
+        user = conn.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],)).fetchone()
+        if not check_password_hash(user['password_hash'], current):
+            flash('Current password is wrong', 'danger')
+        elif new_pass != confirm:
+            flash('New passwords do not match', 'warning')
+        elif len(new_pass) < 4:
+            flash('Password too short', 'warning')
+        else:
+            conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                         (generate_password_hash(new_pass), session['user_id']))
+            conn.commit()
+            flash('Password changed', 'success')
+            conn.close()
+            return redirect(url_for('jobs'))
+        conn.close()
+    return render_template('change_password.html')
 @app.route('/jobs')
 @login_required
 def jobs():
