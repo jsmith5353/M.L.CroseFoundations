@@ -45,7 +45,6 @@
         </form>
 
         {% if session.role == 'admin' %}
-            <a href="{{ url_for('assign_job', job_id=job.id) }}" class="btn">Assign to Foremen</a>
             <a href="{{ url_for('export_job', job_id=job.id) }}" class="btn btn-green">Export for Invoicing</a>
         {% endif %}
 
