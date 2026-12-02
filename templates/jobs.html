@@ -1,19 +1,18 @@
-M.L. Crose Foundations M.L. Crose Foundations
+Logo M.L. Crose Foundations
 {{ session.username }} ({{ session.role }}) Panels {% if session.role == 'admin' %} Users + New Job {% endif %} Logout
 {% with messages = get_flashed_messages(with_categories=true) %} {% if messages %} {% for category, message in messages %}
 {{ message }}
 {% endfor %} {% endif %} {% endwith %}
 Jobs
 
-  Search {% if search %} Clear {% endif %}
+
 {% if jobs %} {% for job in jobs %}
 {{ job.address }}
-
-Customer: {{ job.customer or 'N/A' }} | Status: {{ job.status }} | Created: {{ job.created_date }}
-
+Customer: {{ job.customer or 'N/A' }} | Status: {{ job.status }}
 Open Job
 {% endfor %} {% else %}
 No jobs found.{% if not search and session.role == 'admin' %} Create one to get started.{% endif %}
+
 {% endif %}
-JS53 Technologies
-© 2026 JS53 Technologies. All rights reserved
+JS53
+© 2026 JS53 Technologies. All rights reserved.
