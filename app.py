@@ -8,13 +8,15 @@ import json
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'foundation-app-secret-key-change-me')
+# Use persistent disk on Render, local folder otherwise
 DATA_DIR = os.environ.get('DATA_DIR', '/var/data')
 if not os.path.exists(DATA_DIR):
     DATA_DIR = '.'
 app.config['UPLOAD_FOLDER'] = os.path.join(DATA_DIR, 'uploads')
-app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
+app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50MB max
 ALLOWED_EXTENSIONS = {'pdf', 'png', 'jpg', 'jpeg', 'gif', 'heic', 'dwg', 'dxf', 'txt', 'doc', 'docx'}
 
+# Custom Jinja filter for JSON
 @app.template_filter('fromjson')
 def fromjson_filter(s):
     try:
@@ -22,6 +24,7 @@ def fromjson_filter(s):
     except:
         return {}
 
+# Ensure upload folder exists
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 def get_db():
@@ -33,12 +36,14 @@ def get_db():
 def init_db():
     conn = get_db()
     c = conn.cursor()
+    # Users
     c.execute('''CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT UNIQUE NOT NULL,
         password_hash TEXT NOT NULL,
-        role TEXT NOT NULL
+        role TEXT NOT NULL  -- admin, footing, wall
     )''')
+    # Jobs
     c.execute('''CREATE TABLE IF NOT EXISTS jobs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         address TEXT NOT NULL,
@@ -46,17 +51,19 @@ def init_db():
         created_date TEXT,
         status TEXT DEFAULT 'active'
     )''')
+    # Files
     c.execute('''CREATE TABLE IF NOT EXISTS files (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         job_id INTEGER,
         filename TEXT,
         stored_name TEXT,
-        category TEXT,
+        category TEXT,  -- prints, plot_plan, notes, other, photos
         uploaded_by TEXT,
         upload_date TEXT,
         caption TEXT,
         FOREIGN KEY (job_id) REFERENCES jobs(id)
     )''')
+    # Notes / Takeoffs
     c.execute('''CREATE TABLE IF NOT EXISTS notes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         job_id INTEGER,
@@ -64,19 +71,21 @@ def init_db():
         username TEXT,
         role TEXT,
         note_text TEXT,
-        takeoff_json TEXT,
+        takeoff_json TEXT,  -- JSON with structured takeoff
         created_date TEXT,
         FOREIGN KEY (job_id) REFERENCES jobs(id)
     )''')
+    # Form Panels
     c.execute('''CREATE TABLE IF NOT EXISTS panels (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         set_name TEXT NOT NULL,
         panel_type TEXT,
-        status TEXT DEFAULT 'available',
+        status TEXT DEFAULT 'available',  -- available, in_use
         job_id INTEGER,
         notes TEXT,
         FOREIGN KEY (job_id) REFERENCES jobs(id)
     )''')
+    # Excavation data
     c.execute('''CREATE TABLE IF NOT EXISTS excavation (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         job_id INTEGER UNIQUE,
@@ -94,11 +103,14 @@ def init_db():
         notes TEXT,
         FOREIGN KEY (job_id) REFERENCES jobs(id)
     )''')
+    # Settings for dropdowns
     c.execute('''CREATE TABLE IF NOT EXISTS settings (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         category TEXT NOT NULL,
         value TEXT NOT NULL
     )''')
+    
+    # Default users if none exist
     c.execute("SELECT COUNT(*) FROM users")
     if c.fetchone()[0] == 0:
         users = [
@@ -107,12 +119,15 @@ def init_db():
             ('wall1', generate_password_hash('wall'), 'wall'),
         ]
         c.executemany("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)", users)
+        # Sample panels
         panels = [
             ('Set A - Footing', 'footing', 'available', None, ''),
             ('Set B - Wall 8ft', 'wall', 'available', None, ''),
             ('Set C - Wall 4ft', 'wall', 'available', None, ''),
         ]
         c.executemany("INSERT INTO panels (set_name, panel_type, status, job_id, notes) VALUES (?, ?, ?, ?, ?)", panels)
+    
+    # Default dropdown options if none exist
     c.execute("SELECT COUNT(*) FROM settings")
     if c.fetchone()[0] == 0:
         defaults = [
@@ -130,8 +145,11 @@ def init_db():
             ('soil_type', 'Mixed'),
         ]
         c.executemany("INSERT INTO settings (category, value) VALUES (?, ?)", defaults)
+    
     conn.commit()
     conn.close()
+
+    # Ensure caption column exists (for existing databases)
     try:
         conn = get_db()
         conn.execute("ALTER TABLE files ADD COLUMN caption TEXT")
@@ -202,12 +220,10 @@ def change_password():
             return redirect(url_for('jobs'))
         conn.close()
     return render_template('change_password.html')
-
-@app.route('/logout')
-def logout():
     session.clear()
     return redirect(url_for('login'))
-    @app.route('/jobs')
+
+@app.route('/jobs')
 @login_required
 def jobs():
     search = request.args.get('search', '').strip()
@@ -331,7 +347,6 @@ def assign_job(job_id):
     job = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     conn.close()
     return render_template('assign_job.html', job=job, users=users, assigned=assigned)
-
 @app.route('/job/<int:job_id>')
 @login_required
 def job_detail(job_id):
@@ -354,17 +369,6 @@ def job_detail(job_id):
                            excavation=excavation, dig_types=dig_types, trucks=trucks,
                            contractors=contractors, soils=soils)
 
-@app.route('/view/<int:file_id>')
-@login_required
-def view_file(file_id):
-    conn = get_db()
-    file_rec = conn.execute("SELECT * FROM files WHERE id = ?", (file_id,)).fetchone()
-    conn.close()
-    if not file_rec or not file_rec['stored_name']:
-        flash('File not found', 'danger')
-        return redirect(url_for('jobs'))
-    return send_from_directory(app.config['UPLOAD_FOLDER'], file_rec['stored_name'], as_attachment=False)
-
 @app.route('/job/<int:job_id>/upload', methods=['POST'])
 @login_required
 def upload_file(job_id):
@@ -376,6 +380,7 @@ def upload_file(job_id):
     caption = request.form.get('caption', '').strip()
     if file and allowed_file(file.filename):
         filename = secure_filename(file.filename)
+        # Unique filename
         unique_name = f"{job_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{filename}"
         filepath = os.path.join(app.config['UPLOAD_FOLDER'], unique_name)
         file.save(filepath)
@@ -388,6 +393,17 @@ def upload_file(job_id):
     else:
         flash('Invalid file type', 'danger')
     return redirect(url_for('job_detail', job_id=job_id))
+
+@app.route('/view/<int:file_id>')
+@login_required
+def view_file(file_id):
+    conn = get_db()
+    file_rec = conn.execute("SELECT * FROM files WHERE id = ?", (file_id,)).fetchone()
+    conn.close()
+    if not file_rec or not file_rec['stored_name']:
+        flash('File not found', 'danger')
+        return redirect(url_for('jobs'))
+    return send_from_directory(app.config['UPLOAD_FOLDER'], file_rec['stored_name'], as_attachment=False)
 
 @app.route('/download/<int:file_id>')
 @login_required
@@ -404,6 +420,7 @@ def download_file(file_id):
 @login_required
 def add_note(job_id):
     note_text = request.form.get('note_text', '')
+    # Simple takeoff fields
     takeoff = {
         'footing_lf': request.form.get('footing_lf', ''),
         'wall_sf': request.form.get('wall_sf', ''),
@@ -421,39 +438,6 @@ def add_note(job_id):
     flash('Notes / takeoff saved!', 'success')
     return redirect(url_for('job_detail', job_id=job_id))
 
-@app.route('/job/<int:job_id>/excavation', methods=['POST'])
-@login_required
-def save_excavation(job_id):
-    conn = get_db()
-    data = (
-        request.form.get('elevations', ''),
-        request.form.get('dig_time', ''),
-        request.form.get('equipment', ''),
-        request.form.get('dig_type', ''),
-        request.form.get('garage_jump', ''),
-        request.form.get('hauling_contractor', ''),
-        request.form.get('hauling_hours', ''),
-        request.form.get('hauling_truck', ''),
-        request.form.get('hauling_notes', ''),
-        request.form.get('soil_type', ''),
-        request.form.get('subsurface', ''),
-        request.form.get('notes', ''),
-        job_id
-    )
-    existing = conn.execute("SELECT id FROM excavation WHERE job_id = ?", (job_id,)).fetchone()
-    if existing:
-        conn.execute("""UPDATE excavation SET elevations=?, dig_time=?, equipment=?, dig_type=?, garage_jump=?,
-                        hauling_contractor=?, hauling_hours=?, hauling_truck=?, hauling_notes=?, soil_type=?, subsurface=?, notes=?
-                        WHERE job_id=?""", data)
-    else:
-        conn.execute("""INSERT INTO excavation (elevations, dig_time, equipment, dig_type, garage_jump,
-                        hauling_contractor, hauling_hours, hauling_truck, hauling_notes, soil_type, subsurface, notes, job_id)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""", data)
-    conn.commit()
-    conn.close()
-    flash('Excavation saved', 'success')
-    return redirect(url_for('job_detail', job_id=job_id))
-
 @app.route('/panels')
 @login_required
 def panels():
@@ -464,6 +448,19 @@ def panels():
     jobs = conn.execute("SELECT id, address FROM jobs WHERE status = 'active'").fetchall()
     conn.close()
     return render_template('panels.html', panels=panels_list, jobs=jobs)
+
+@app.route('/panel/assign', methods=['POST'])
+@login_required
+def assign_panel():
+    panel_id = request.form['panel_id']
+    job_id = request.form.get('job_id') or None
+    status = 'in_use' if job_id else 'available'
+    conn = get_db()
+    conn.execute("UPDATE panels SET job_id = ?, status = ? WHERE id = ?", (job_id, status, panel_id))
+    conn.commit()
+    conn.close()
+    flash('Panel updated!', 'success')
+    return redirect(url_for('panels'))
 
 @app.route('/admin/users')
 @login_required
@@ -537,13 +534,46 @@ def change_role(user_id):
     if session.get('role') != 'admin':
         return redirect(url_for('jobs'))
     new_role = request.form.get('role')
-    if new_role in ['admin', 'footing', 'wall', 'office', 'excavation']:
+    if new_role in ['admin', 'footing', 'wall', 'office']:
         conn = get_db()
         conn.execute("UPDATE users SET role = ? WHERE id = ?", (new_role, user_id))
         conn.commit()
         conn.close()
         flash('Role updated', 'success')
     return redirect(url_for('manage_users'))
+
+@app.route('/job/<int:job_id>/excavation', methods=['POST'])
+@login_required
+def save_excavation(job_id):
+    conn = get_db()
+    data = (
+        request.form.get('elevations', ''),
+        request.form.get('dig_time', ''),
+        request.form.get('equipment', ''),
+        request.form.get('dig_type', ''),
+        request.form.get('garage_jump', ''),
+        request.form.get('hauling_contractor', ''),
+        request.form.get('hauling_hours', ''),
+        request.form.get('hauling_truck', ''),
+        request.form.get('hauling_notes', ''),
+        request.form.get('soil_type', ''),
+        request.form.get('subsurface', ''),
+        request.form.get('notes', ''),
+        job_id
+    )
+    existing = conn.execute("SELECT id FROM excavation WHERE job_id = ?", (job_id,)).fetchone()
+    if existing:
+        conn.execute("""UPDATE excavation SET elevations=?, dig_time=?, equipment=?, dig_type=?, garage_jump=?,
+                        hauling_contractor=?, hauling_hours=?, hauling_truck=?, hauling_notes=?, soil_type=?, subsurface=?, notes=?
+                        WHERE job_id=?""", data)
+    else:
+        conn.execute("""INSERT INTO excavation (elevations, dig_time, equipment, dig_type, garage_jump,
+                        hauling_contractor, hauling_hours, hauling_truck, hauling_notes, soil_type, subsurface, notes, job_id)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""", data)
+    conn.commit()
+    conn.close()
+    flash('Excavation saved', 'success')
+    return redirect(url_for('job_detail', job_id=job_id))
 
 @app.route('/admin/settings')
 @login_required
@@ -583,6 +613,23 @@ def delete_setting(opt_id):
     return redirect(url_for('settings'))
 
 if __name__ == '__main__':
+        flash('Admin only', 'warning')
+        return redirect(url_for('jobs'))
+    conn = get_db()
+    jobs = conn.execute("SELECT * FROM jobs ORDER BY created_date DESC").fetchall()
+    all_notes = conn.execute("""SELECT n.*, j.address FROM notes n
+                                JOIN jobs j ON n.job_id = j.id
+                                ORDER BY n.created_date DESC""").fetchall()
+    conn.close()
+    # Parse takeoffs
+    for n in all_notes:
+        try:
+            n = dict(n)
+            n['takeoff'] = json.loads(n['takeoff_json'] or '{}')
+        except:
+            n['takeoff'] = {}
+    return render_template('admin.html', jobs=jobs, notes=all_notes)
+
+if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
-    
