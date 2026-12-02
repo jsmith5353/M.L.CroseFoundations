@@ -86,14 +86,6 @@
                     <div class="file-item">
                         <strong>{{ n.username }}</strong> ({{ n.created_date }})<br>
                         {{ n.note_text }}
-                        {% set t = n.takeoff_json|fromjson %}
-                        {% if t %}
-                            <br><small>
-                            {% for k, v in t.items() %}
-                                {% if v %}{{ k }}: {{ v }}<br>{% endif %}
-                            {% endfor %}
-                            </small>
-                        {% endif %}
                     </div>
                 {% endfor %}
             {% else %}
@@ -104,18 +96,4 @@
             <form method="POST" action="{{ url_for('add_note', job_id=job.id) }}">
                 <textarea name="note_text" rows="3" placeholder="Notes..."></textarea>
                 <input type="text" name="footing_lf" placeholder="Footing LF">
-                <input type="text" name="wall_sf" placeholder="Wall SF">
-                <input type="text" name="concrete_yds" placeholder="Concrete Yards">
-                <input type="text" name="rebar" placeholder="Rebar">
-                <input type="text" name="other_takeoff" placeholder="Other">
-                <button type="submit" class="btn">Save Note</button>
-            </form>
-        </div>
-
-        <div style="text-align: center; color: #aaa; margin-top: 40px;">
-            <img src="{{ url_for('static', filename='js53_logo.jpg') }}" alt="JS53" style="height: 28px;"><br>
-            © 2026 JS53 Technologies. All rights reserved.
-        </div>
-    </div>
-</body>
-</html>
+                <input type="text" name="wall_sf" placeholder
