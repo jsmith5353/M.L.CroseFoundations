@@ -85,6 +85,30 @@ def init_db():
         notes TEXT,
         FOREIGN KEY (job_id) REFERENCES jobs(id)
     )''')
+    # Excavation data
+    c.execute('''CREATE TABLE IF NOT EXISTS excavation (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        job_id INTEGER UNIQUE,
+        elevations TEXT,
+        dig_time TEXT,
+        equipment TEXT,
+        dig_type TEXT,
+        garage_jump TEXT,
+        hauling_contractor TEXT,
+        hauling_hours TEXT,
+        hauling_truck TEXT,
+        hauling_notes TEXT,
+        soil_type TEXT,
+        subsurface TEXT,
+        notes TEXT,
+        FOREIGN KEY (job_id) REFERENCES jobs(id)
+    )''')
+    # Settings for dropdowns
+    c.execute('''CREATE TABLE IF NOT EXISTS settings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT NOT NULL,
+        value TEXT NOT NULL
+    )''')
     
     # Default users if none exist
     c.execute("SELECT COUNT(*) FROM users")
@@ -102,6 +126,25 @@ def init_db():
             ('Set C - Wall 4ft', 'wall', 'available', None, ''),
         ]
         c.executemany("INSERT INTO panels (set_name, panel_type, status, job_id, notes) VALUES (?, ?, ?, ?, ?)", panels)
+    
+    # Default dropdown options if none exist
+    c.execute("SELECT COUNT(*) FROM settings")
+    if c.fetchone()[0] == 0:
+        defaults = [
+            ('dig_type', 'Full'),
+            ('dig_type', 'Daylight'),
+            ('dig_type', 'Walk-out w/ slab on grade'),
+            ('dig_type', 'Walk-out w/ buried wall'),
+            ('truck_type', 'Tri-axle'),
+            ('truck_type', 'Tandem'),
+            ('contractor', 'Contractor A'),
+            ('contractor', 'Contractor B'),
+            ('soil_type', 'Clay'),
+            ('soil_type', 'Sand'),
+            ('soil_type', 'Rock'),
+            ('soil_type', 'Mixed'),
+        ]
+        c.executemany("INSERT INTO settings (category, value) VALUES (?, ?)", defaults)
     
     conn.commit()
     conn.close()
@@ -153,10 +196,6 @@ def login():
             flash('Invalid username or password', 'danger')
     return render_template('login.html')
 
-@app.route('/logout')
-def logout():
-    session.clear()
-    return redirect(url_for('login'))
 @app.route('/change-password', methods=['GET', 'POST'])
 @login_required
 def change_password():
@@ -181,6 +220,9 @@ def change_password():
             return redirect(url_for('jobs'))
         conn.close()
     return render_template('change_password.html')
+    session.clear()
+    return redirect(url_for('login'))
+
 @app.route('/jobs')
 @login_required
 def jobs():
@@ -283,6 +325,10 @@ def export_job(job_id):
         mimetype="text/plain",
         headers={"Content-Disposition": f"attachment;filename=job_{job_id}_export.txt"}
     )
+
+@app.route('/job/<int:job_id>/assign', methods=['GET', 'POST'])
+@login_required
+def assign_job(job_id):
     if session.get('role') != 'admin':
         flash('Admin only', 'warning')
         return redirect(url_for('job_detail', job_id=job_id))
@@ -300,6 +346,7 @@ def export_job(job_id):
     assigned = [row['user_id'] for row in conn.execute("SELECT user_id FROM job_assignments WHERE job_id = ?", (job_id,)).fetchall()]
     job = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     conn.close()
+    return render_template('assign_job.html', job=job, users=users, assigned=assigned)
 @app.route('/job/<int:job_id>')
 @login_required
 def job_detail(job_id):
@@ -312,8 +359,15 @@ def job_detail(job_id):
     files = conn.execute("SELECT * FROM files WHERE job_id = ? ORDER BY upload_date DESC", (job_id,)).fetchall()
     notes = conn.execute("SELECT * FROM notes WHERE job_id = ? ORDER BY created_date DESC", (job_id,)).fetchall()
     panels = conn.execute("SELECT * FROM panels WHERE job_id = ? OR status = 'available'", (job_id,)).fetchall()
+    excavation = conn.execute("SELECT * FROM excavation WHERE job_id = ?", (job_id,)).fetchone()
+    dig_types = conn.execute("SELECT value FROM settings WHERE category = 'dig_type' ORDER BY value").fetchall()
+    trucks = conn.execute("SELECT value FROM settings WHERE category = 'truck_type' ORDER BY value").fetchall()
+    contractors = conn.execute("SELECT value FROM settings WHERE category = 'contractor' ORDER BY value").fetchall()
+    soils = conn.execute("SELECT value FROM settings WHERE category = 'soil_type' ORDER BY value").fetchall()
     conn.close()
-    return render_template('job.html', job=job, files=files, notes=notes, panels=panels)
+    return render_template('job.html', job=job, files=files, notes=notes, panels=panels,
+                           excavation=excavation, dig_types=dig_types, trucks=trucks,
+                           contractors=contractors, soils=soils)
 
 @app.route('/job/<int:job_id>/upload', methods=['POST'])
 @login_required
@@ -339,6 +393,17 @@ def upload_file(job_id):
     else:
         flash('Invalid file type', 'danger')
     return redirect(url_for('job_detail', job_id=job_id))
+
+@app.route('/view/<int:file_id>')
+@login_required
+def view_file(file_id):
+    conn = get_db()
+    file_rec = conn.execute("SELECT * FROM files WHERE id = ?", (file_id,)).fetchone()
+    conn.close()
+    if not file_rec or not file_rec['stored_name']:
+        flash('File not found', 'danger')
+        return redirect(url_for('jobs'))
+    return send_from_directory(app.config['UPLOAD_FOLDER'], file_rec['stored_name'], as_attachment=False)
 
 @app.route('/download/<int:file_id>')
 @login_required
@@ -476,6 +541,95 @@ def change_role(user_id):
         conn.close()
         flash('Role updated', 'success')
     return redirect(url_for('manage_users'))
+
+@app.route('/job/<int:job_id>/excavation', methods=['POST'])
+@login_required
+def save_excavation(job_id):
+    conn = get_db()
+    data = (
+        request.form.get('elevations', ''),
+        request.form.get('dig_time', ''),
+        request.form.get('equipment', ''),
+        request.form.get('dig_type', ''),
+        request.form.get('garage_jump', ''),
+        request.form.get('hauling_contractor', ''),
+        request.form.get('hauling_hours', ''),
+        request.form.get('hauling_truck', ''),
+        request.form.get('hauling_notes', ''),
+        request.form.get('soil_type', ''),
+        request.form.get('subsurface', ''),
+        request.form.get('notes', ''),
+        job_id
+    )
+    existing = conn.execute("SELECT id FROM excavation WHERE job_id = ?", (job_id,)).fetchone()
+    if existing:
+        conn.execute("""UPDATE excavation SET elevations=?, dig_time=?, equipment=?, dig_type=?, garage_jump=?,
+                        hauling_contractor=?, hauling_hours=?, hauling_truck=?, hauling_notes=?, soil_type=?, subsurface=?, notes=?
+                        WHERE job_id=?""", data)
+    else:
+        conn.execute("""INSERT INTO excavation (elevations, dig_time, equipment, dig_type, garage_jump,
+                        hauling_contractor, hauling_hours, hauling_truck, hauling_notes, soil_type, subsurface, notes, job_id)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""", data)
+    conn.commit()
+    conn.close()
+    flash('Excavation saved', 'success')
+    return redirect(url_for('job_detail', job_id=job_id))
+
+@app.route('/admin/settings')
+@login_required
+def settings():
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    conn = get_db()
+    options = conn.execute("SELECT * FROM settings ORDER BY category, value").fetchall()
+    conn.close()
+    return render_template('settings.html', options=options)
+
+@app.route('/admin/settings/add', methods=['POST'])
+@login_required
+def add_setting():
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    category = request.form.get('category')
+    value = request.form.get('value', '').strip()
+    if category and value:
+        conn = get_db()
+        conn.execute("INSERT INTO settings (category, value) VALUES (?, ?)", (category, value))
+        conn.commit()
+        conn.close()
+        flash('Option added', 'success')
+    return redirect(url_for('settings'))
+
+@app.route('/admin/settings/delete/<int:opt_id>', methods=['POST'])
+@login_required
+def delete_setting(opt_id):
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    conn = get_db()
+    conn.execute("DELETE FROM settings WHERE id = ?", (opt_id,))
+    conn.commit()
+    conn.close()
+    flash('Option removed', 'success')
+    return redirect(url_for('settings'))
+
+if __name__ == '__main__':
+        flash('Admin only', 'warning')
+        return redirect(url_for('jobs'))
+    conn = get_db()
+    jobs = conn.execute("SELECT * FROM jobs ORDER BY created_date DESC").fetchall()
+    all_notes = conn.execute("""SELECT n.*, j.address FROM notes n
+                                JOIN jobs j ON n.job_id = j.id
+                                ORDER BY n.created_date DESC""").fetchall()
+    conn.close()
+    # Parse takeoffs
+    for n in all_notes:
+        try:
+            n = dict(n)
+            n['takeoff'] = json.loads(n['takeoff_json'] or '{}')
+        except:
+            n['takeoff'] = {}
+    return render_template('admin.html', jobs=jobs, notes=all_notes)
+
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
