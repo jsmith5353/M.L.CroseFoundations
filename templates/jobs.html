@@ -27,6 +27,7 @@
             <a href="{{ url_for('panels') }}">Panels</a>
             {% if session.role == 'admin' %}
                 <a href="{{ url_for('manage_users') }}">Users</a>
+                <a href="{{ url_for('settings') }}">Settings</a>
                 <a href="{{ url_for('new_job') }}">+ New Job</a>
             {% endif %}
             <a href="{{ url_for('change_password') }}">Change Password</a>
