@@ -430,24 +430,52 @@ def add_user():
     conn.close()
     return redirect(url_for('manage_users'))
 
+@app.route('/admin/users/delete/<int:user_id>', methods=['POST'])
+@login_required
+def delete_user(user_id):
     if session.get('role') != 'admin':
         flash('Admin only', 'warning')
-        return redirect(url_for('jobs'))
+        return redirect(url_for('manage_users'))
+    if user_id == session.get('user_id'):
+        flash('You cannot delete yourself', 'danger')
+        return redirect(url_for('manage_users'))
     conn = get_db()
-    jobs = conn.execute("SELECT * FROM jobs ORDER BY created_date DESC").fetchall()
-    all_notes = conn.execute("""SELECT n.*, j.address FROM notes n
-                                JOIN jobs j ON n.job_id = j.id
-                                ORDER BY n.created_date DESC""").fetchall()
+    conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    conn.commit()
     conn.close()
-    # Parse takeoffs
-    for n in all_notes:
-        try:
-            n = dict(n)
-            n['takeoff'] = json.loads(n['takeoff_json'] or '{}')
-        except:
-            n['takeoff'] = {}
-    return render_template('admin.html', jobs=jobs, notes=all_notes)
+    flash('User deleted', 'success')
+    return redirect(url_for('manage_users'))
 
+@app.route('/admin/users/set-password/<int:user_id>', methods=['POST'])
+@login_required
+def admin_set_password(user_id):
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    new_pass = request.form.get('new_password', '').strip()
+    if len(new_pass) < 4:
+        flash('Password too short', 'warning')
+        return redirect(url_for('manage_users'))
+    conn = get_db()
+    conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                 (generate_password_hash(new_pass), user_id))
+    conn.commit()
+    conn.close()
+    flash('Password updated', 'success')
+    return redirect(url_for('manage_users'))
+
+@app.route('/admin/users/change-role/<int:user_id>', methods=['POST'])
+@login_required
+def change_role(user_id):
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    new_role = request.form.get('role')
+    if new_role in ['admin', 'footing', 'wall', 'office']:
+        conn = get_db()
+        conn.execute("UPDATE users SET role = ? WHERE id = ?", (new_role, user_id))
+        conn.commit()
+        conn.close()
+        flash('Role updated', 'success')
+    return redirect(url_for('manage_users'))
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
