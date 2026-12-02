@@ -45,6 +45,7 @@
         </form>
 
         {% if session.role == 'admin' %}
+            <a href="{{ url_for('assign_job', job_id=job.id) }}" class="btn">Assign to Foremen</a>
             <a href="{{ url_for('export_job', job_id=job.id) }}" class="btn btn-green">Export for Invoicing</a>
         {% endif %}
 
@@ -56,7 +57,9 @@
                         <strong>{{ f.filename }}</strong><br>
                         <small>{{ f.category }} | {{ f.uploaded_by }} | {{ f.upload_date }}</small>
                         {% if f.caption %}<br>{{ f.caption }}{% endif %}
-                        <br><a href="{{ url_for('download_file', file_id=f.id) }}" class="btn btn-green">Download</a>
+                        <br>
+                        <a href="{{ url_for('view_file', file_id=f.id) }}" target="_blank" class="btn">View</a>
+                        <a href="{{ url_for('download_file', file_id=f.id) }}" class="btn btn-green">Download</a>
                     </div>
                 {% endfor %}
             {% else %}
@@ -79,6 +82,45 @@
         </div>
 
         <div class="card">
+            <h3>Excavation</h3>
+            <form method="POST" action="{{ url_for('save_excavation', job_id=job.id) }}">
+                <input type="text" name="elevations" placeholder="Elevations" value="{{ excavation.elevations if excavation else '' }}">
+                <input type="text" name="dig_time" placeholder="Dig time (hours)" value="{{ excavation.dig_time if excavation else '' }}">
+                <input type="text" name="equipment" placeholder="Equipment used" value="{{ excavation.equipment if excavation else '' }}">
+                <select name="dig_type">
+                    <option value="">Type of dig</option>
+                    {% for dt in dig_types %}
+                        <option value="{{ dt.value }}" {% if excavation and excavation.dig_type == dt.value %}selected{% endif %}>{{ dt.value }}</option>
+                    {% endfor %}
+                </select>
+                <input type="text" name="garage_jump" placeholder="Garage jump (0-10')" value="{{ excavation.garage_jump if excavation else '' }}">
+                <select name="hauling_contractor">
+                    <option value="">Hauling Contractor</option>
+                    {% for c in contractors %}
+                        <option value="{{ c.value }}" {% if excavation and excavation.hauling_contractor == c.value %}selected{% endif %}>{{ c.value }}</option>
+                    {% endfor %}
+                </select>
+                <input type="text" name="hauling_hours" placeholder="Hauling hours" value="{{ excavation.hauling_hours if excavation else '' }}">
+                <select name="hauling_truck">
+                    <option value="">Truck Type</option>
+                    {% for t in trucks %}
+                        <option value="{{ t.value }}" {% if excavation and excavation.hauling_truck == t.value %}selected{% endif %}>{{ t.value }}</option>
+                    {% endfor %}
+                </select>
+                <input type="text" name="hauling_notes" placeholder="Hauling notes" value="{{ excavation.hauling_notes if excavation else '' }}">
+                <select name="soil_type">
+                    <option value="">Soil Type</option>
+                    {% for s in soils %}
+                        <option value="{{ s.value }}" {% if excavation and excavation.soil_type == s.value %}selected{% endif %}>{{ s.value }}</option>
+                    {% endfor %}
+                </select>
+                <textarea name="subsurface" placeholder="Subsurface conditions" rows="2">{{ excavation.subsurface if excavation else '' }}</textarea>
+                <textarea name="notes" placeholder="Excavation notes" rows="2">{{ excavation.notes if excavation else '' }}</textarea>
+                <button type="submit" class="btn">Save Excavation</button>
+            </form>
+        </div>
+
+        <div class="card">
             <h3>Notes & Takeoffs</h3>
             {% if notes %}
                 {% for n in notes %}
@@ -95,4 +137,18 @@
             <form method="POST" action="{{ url_for('add_note', job_id=job.id) }}">
                 <textarea name="note_text" rows="3" placeholder="Notes..."></textarea>
                 <input type="text" name="footing_lf" placeholder="Footing LF">
-                <input type="text" name="wall_sf" placeholder
+                <input type="text" name="wall_sf" placeholder="Wall SF">
+                <input type="text" name="concrete_yds" placeholder="Concrete Yards">
+                <input type="text" name="rebar" placeholder="Rebar">
+                <input type="text" name="other_takeoff" placeholder="Other">
+                <button type="submit" class="btn">Save Note</button>
+            </form>
+        </div>
+
+        <div style="text-align: center; color: #aaa; margin-top: 40px;">
+            <img src="{{ url_for('static', filename='js53_logo.jpg') }}" alt="JS53" style="height: 28px;"><br>
+            © 2026 JS53 Technologies. All rights reserved.
+        </div>
+    </div>
+</body>
+</html>
