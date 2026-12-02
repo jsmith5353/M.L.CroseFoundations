@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ job.address }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .section { margin-bottom: 30px; }
+        .file-item, .note-item { border-bottom: 1px solid #eee; padding: 10px 0; }
+        .btn-download { min-width: 100px; }
+    </style>
+</head>
+<body style="background: #4a4a4a url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22%3E%3Cfilter id=%22n%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.8%22 numOctaves=%224%22 stitchTiles=%22stitch%22/%3E%3C/filter%3E%3Crect width=%22100%22 height=%22100%22 filter=%22url(%23n)%22 opacity=%220.12%22/%3E%3C/svg%3E'); background-size: 200px; min-height: 100vh;">
+    <nav class="navbar navbar-dark bg-dark mb-4">
+        <div class="container">
+            <a class="navbar-brand d-flex align-items-center" href="{{ url_for('jobs') }}">
+                <img src="{{ url_for('static', filename='logo.jpg') }}" alt="M.L. Crose" style="height: 36px; margin-right: 8px;">
+                ← Jobs
+            </a>
+            <span class="text-white">{{ session.username }}</span>
+        </div>
+    </nav>
+    <div class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <h2>{{ job.address }}</h2>
+        <p class="text-muted">Customer: {{ job.customer or 'N/A' }} | Status: <strong>{{ job.status }}</strong></p>
+        
+        <form method="POST" action="{{ url_for('update_status', job_id=job.id) }}" class="mb-3">
+            <div class="input-group" style="max-width: 400px;">
+                <select name="status" class="form-select">
+                    <option value="active" {% if job.status == 'active' %}selected{% endif %}>Active</option>
+                    <option value="started" {% if job.status == 'started' %}selected{% endif %}>Started</option>
+                    <option value="footings_done" {% if job.status == 'footings_done' %}selected{% endif %}>Footings Done</option>
+                    <option value="walls_done" {% if job.status == 'walls_done' %}selected{% endif %}>Walls Done</option>
+                    <option value="complete" {% if job.status == 'complete' %}selected{% endif %}>Complete</option>
+                </select>
+                <button type="submit" class="btn btn-outline-primary">Update Status</button>
+            </div>
+        </form>
+
+        {% if session.role == 'admin' %}
+            <a href="{{ url_for('assign_job', job_id=job.id) }}" class="btn btn-outline-primary me-2 mb-3">Assign to Foremen</a>
+            <a href="{{ url_for('export_job', job_id=job.id) }}" class="btn btn-outline-success mb-3">Export for Invoicing</a>
+        {% endif %}
+
+        <!-- Files Section -->
+        <div class="section card p-3">
+            <h4>Prints / Plans / Files</h4>
+            {% if files %}
+                {% for f in files %}
+                    <div class="file-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong>{{ f.filename }}</strong><br>
+                            <small class="text-muted">{{ f.category }} | by {{ f.uploaded_by }} on {{ f.upload_date }}</small>
+                            {% if f.caption %}<br><small>{{ f.caption }}</small>{% endif %}
+                        </div>
+                        <a href="{{ url_for('download_file', file_id=f.id) }}" class="btn btn-success btn-download">Download</a>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <p class="text-muted">No files uploaded yet.</p>
+            {% endif %}
+            <hr>
+            <h5>Upload File</h5>
+            <form method="POST" action="{{ url_for('upload_file', job_id=job.id) }}" enctype="multipart/form-data">
+                <div class="row g-2">
+                    <div class="col-md-4">
+                        <select name="category" class="form-select">
+                            <option value="prints">House Prints</option>
+                            <option value="plot_plan">Plot Plan</option>
+                            <option value="photos">Job Photos</option>
+                            <option value="notes">Notes / Other</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <input type="text" name="caption" class="form-control" placeholder="Caption (optional)">
+                    </div>
+                    <div class="col-md-3">
+                        <input type="file" name="file" class="form-control" required>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-primary w-100">Upload</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- Notes & Takeoffs section continues... -->
+        <p class="text-center text-muted mt-5" style="font-size: 0.85rem;">
+            <img src="{{ url_for('static', filename='js53_logo.jpg') }}" alt="JS53 Technologies" style="height: 28px; margin-bottom: 4px;"><br>
+            © 2026 JS53 Technologies. All rights reserved.
+        </p>
+    </div>
+            {% if notes %}
+                {% for n in notes %}
+                    <div class="note-item">
+                        <strong>{{ n.username }} ({{ n.role }})</strong> <small class="text-muted">{{ n.created_date }}</small>
+                        {% if n.note_text %}
+                            <p class="mb-1">{{ n.note_text }}</p>
+                        {% endif %}
+                        {% if n.takeoff_json and n.takeoff_json != '{}' %}
+                            {% set t = n.takeoff_json | fromjson %}
+                            <ul class="small mb-0">
+                                {% if t.footing_lf %}<li>Footing LF: {{ t.footing_lf }}</li>{% endif %}
+                                {% if t.wall_sf %}<li>Wall SF: {{ t.wall_sf }}</li>{% endif %}
+                                {% if t.concrete_yds %}<li>Concrete Yds: {{ t.concrete_yds }}</li>{% endif %}
+                                {% if t.rebar %}<li>Rebar: {{ t.rebar }}</li>{% endif %}
+                                {% if t.other %}<li>Other: {{ t.other }}</li>{% endif %}
+                            </ul>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            {% else %}
+                <p class="text-muted">No notes yet.</p>
+            {% endif %}
+            <hr>
+            <h5>Add Note / Takeoff</h5>
+            <form method="POST" action="{{ url_for('add_note', job_id=job.id) }}">
+                <div class="mb-2">
+                    <label>Notes</label>
+                    <textarea name="note_text" class="form-control" rows="3" placeholder="Job notes, issues, extras..."></textarea>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6 col-md-3">
+                        <label class="small">Footing LF</label>
+                        <input type="text" name="footing_lf" class="form-control" placeholder="e.g. 120">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="small">Wall SF</label>
+                        <input type="text" name="wall_sf" class="form-control" placeholder="e.g. 450">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="small">Concrete Yds</label>
+                        <input type="text" name="concrete_yds" class="form-control" placeholder="e.g. 12.5">
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="small">Rebar</label>
+                        <input type="text" name="rebar" class="form-control" placeholder="e.g. 200 lbs">
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="small">Other Takeoff</label>
+                    <input type="text" name="other_takeoff" class="form-control" placeholder="Any other quantities">
+                </div>
+                <button type="submit" class="btn btn-success">Save Notes / Takeoff</button>
+            </form>
+        </div>
+
+        <!-- Panels for this job -->
+        <div class="section card p-3">
+            <h4>Form Panels on this Job</h4>
+            {% set job_panels = panels | selectattr('job_id', 'equalto', job.id) | list %}
+            {% if job_panels %}
+                <ul>
+                    {% for p in job_panels %}
+                        <li>{{ p.set_name }} ({{ p.panel_type }}) - {{ p.status }}</li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="text-muted">No panels assigned.</p>
+            {% endif %}
+            <a href="{{ url_for('panels') }}" class="btn btn-outline-secondary">Manage All Panels</a>
+        </div>
+    </div>
+</body>
+</html>
