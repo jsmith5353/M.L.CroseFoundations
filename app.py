@@ -7,8 +7,12 @@ from datetime import datetime
 import json
 
 app = Flask(__name__)
-app.secret_key = 'foundation-app-secret-key-change-me'  # Change this in production
-app.config['UPLOAD_FOLDER'] = 'uploads'
+app.secret_key = os.environ.get('SECRET_KEY', 'foundation-app-secret-key-change-me')
+# Use persistent disk on Render, local folder otherwise
+DATA_DIR = os.environ.get('DATA_DIR', '/var/data')
+if not os.path.exists(DATA_DIR):
+    DATA_DIR = '.'
+app.config['UPLOAD_FOLDER'] = os.path.join(DATA_DIR, 'uploads')
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50MB max
 ALLOWED_EXTENSIONS = {'pdf', 'png', 'jpg', 'jpeg', 'gif', 'heic', 'dwg', 'dxf', 'txt', 'doc', 'docx'}
 
@@ -24,7 +28,8 @@ def fromjson_filter(s):
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 def get_db():
-    conn = sqlite3.connect('foundation.db')
+    db_path = os.path.join(DATA_DIR, 'foundation.db')
+    conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     return conn
 
