@@ -1,69 +1,19 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Jobs - Foundation App</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <style>
-        .job-card { margin-bottom: 15px; }
-        .btn-large { padding: 15px; font-size: 1.1rem; }
-    </style>
-</head>
-<body style="background: #4a4a4a url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22%3E%3Cfilter id=%22n%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.8%22 numOctaves=%224%22 stitchTiles=%22stitch%22/%3E%3C/filter%3E%3Crect width=%22100%22 height=%22100%22 filter=%22url(%23n)%22 opacity=%220.12%22/%3E%3C/svg%3E'); background-size: 200px; min-height: 100vh;">
-    <nav class="navbar navbar-dark bg-dark mb-4">
-        <div class="container">
-            <a class="navbar-brand d-flex align-items-center" href="{{ url_for('jobs') }}">
-                <img src="{{ url_for('static', filename='logo.jpg') }}" alt="M.L. Crose Foundations" style="height: 40px; margin-right: 10px;">
-                <span>M.L. Crose Foundations</span>
-            </a>
-            <div>
-                <span class="text-white me-3">{{ session.username }} ({{ session.role }})</span>
-                <a href="{{ url_for('panels') }}" class="btn btn-outline-light btn-sm me-2">Panels</a>
-                {% if session.role == 'admin' %}
-                    <a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-light btn-sm me-2">Invoicing</a>
-                    <a href="{{ url_for('manage_users') }}" class="btn btn-outline-light btn-sm me-2">Users</a>
-                    <a href="{{ url_for('new_job') }}" class="btn btn-light btn-sm me-2">+ New Job</a>
-                {% endif %}
-                <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">Logout</a>
-            </div>
-        </div>
-    </nav>
-    <div class="container">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                {% for category, message in messages %}
-                    <div class="alert alert-{{ category }}">{{ message }}</div>
-                {% endfor %}
-            {% endif %}
-        {% endwith %}
-        <h2>Jobs</h2>
-        <form method="GET" class="mb-4">
-            <div class="input-group">
-                <input type="text" name="search" class="form-control" placeholder="Search by address or customer..." value="{{ search or '' }}">
-                <button class="btn btn-primary" type="submit">Search</button>
-                {% if search %}
-                    <a href="{{ url_for('jobs') }}" class="btn btn-outline-secondary">Clear</a>
-                {% endif %}
-            </div>
-        </form>
-        {% if jobs %}
-            {% for job in jobs %}
-                <div class="card job-card">
-                    <div class="card-body">
-                        <h5 class="card-title">{{ job.address }}</h5>
-                        <p class="card-text text-muted">Customer: {{ job.customer or 'N/A' }} | Status: {{ job.status }} | Created: {{ job.created_date }}</p>
-                        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="btn btn-primary btn-large">Open Job</a>
-                    </div>
-                </div>
-            {% endfor %}
-        {% else %}
-            <div class="alert alert-info">No jobs found.{% if not search and session.role == 'admin' %} Create one to get started.{% endif %}</div>
-        {% endif %}
-        <p class="text-center text-muted mt-5" style="font-size: 0.85rem;">
-            <img src="{{ url_for('static', filename='js53_logo.jpg') }}" alt="JS53 Technologies" style="height: 28px; margin-bottom: 4px;"><br>
-            © 2026 JS53 Technologies. All rights reserved.
-        </p>
-    </div>
-</body>
-</html>
+M.L. Crose Foundations M.L. Crose Foundations
+{{ session.username }} ({{ session.role }}) Panels {% if session.role == 'admin' %} Users + New Job {% endif %} Logout
+{% with messages = get_flashed_messages(with_categories=true) %} {% if messages %} {% for category, message in messages %}
+{{ message }}
+{% endfor %} {% endif %} {% endwith %}
+Jobs
+
+  Search {% if search %} Clear {% endif %}
+{% if jobs %} {% for job in jobs %}
+{{ job.address }}
+
+Customer: {{ job.customer or 'N/A' }} | Status: {{ job.status }} | Created: {{ job.created_date }}
+
+Open Job
+{% endfor %} {% else %}
+No jobs found.{% if not search and session.role == 'admin' %} Create one to get started.{% endif %}
+{% endif %}
+JS53 Technologies
+© 2026 JS53 Technologies. All rights reserved
