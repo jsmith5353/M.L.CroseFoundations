@@ -8,13 +8,15 @@ import json
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'foundation-app-secret-key-change-me')
+# Use persistent disk on Render, local folder otherwise
 DATA_DIR = os.environ.get('DATA_DIR', '/var/data')
 if not os.path.exists(DATA_DIR):
     DATA_DIR = '.'
 app.config['UPLOAD_FOLDER'] = os.path.join(DATA_DIR, 'uploads')
-app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
+app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50MB max
 ALLOWED_EXTENSIONS = {'pdf', 'png', 'jpg', 'jpeg', 'gif', 'heic', 'dwg', 'dxf', 'txt', 'doc', 'docx'}
 
+# Custom Jinja filter for JSON
 @app.template_filter('fromjson')
 def fromjson_filter(s):
     try:
@@ -22,6 +24,7 @@ def fromjson_filter(s):
     except:
         return {}
 
+# Ensure upload folder exists
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 def get_db():
@@ -33,12 +36,14 @@ def get_db():
 def init_db():
     conn = get_db()
     c = conn.cursor()
+    # Users
     c.execute('''CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT UNIQUE NOT NULL,
         password_hash TEXT NOT NULL,
-        role TEXT NOT NULL
+        role TEXT NOT NULL  -- admin, footing, wall
     )''')
+    # Jobs
     c.execute('''CREATE TABLE IF NOT EXISTS jobs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         address TEXT NOT NULL,
@@ -46,17 +51,19 @@ def init_db():
         created_date TEXT,
         status TEXT DEFAULT 'active'
     )''')
+    # Files
     c.execute('''CREATE TABLE IF NOT EXISTS files (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         job_id INTEGER,
         filename TEXT,
         stored_name TEXT,
-        category TEXT,
+        category TEXT,  -- prints, plot_plan, notes, other, photos
         uploaded_by TEXT,
         upload_date TEXT,
         caption TEXT,
         FOREIGN KEY (job_id) REFERENCES jobs(id)
     )''')
+    # Notes / Takeoffs
     c.execute('''CREATE TABLE IF NOT EXISTS notes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         job_id INTEGER,
@@ -64,19 +71,21 @@ def init_db():
         username TEXT,
         role TEXT,
         note_text TEXT,
-        takeoff_json TEXT,
+        takeoff_json TEXT,  -- JSON with structured takeoff
         created_date TEXT,
         FOREIGN KEY (job_id) REFERENCES jobs(id)
     )''')
+    # Form Panels
     c.execute('''CREATE TABLE IF NOT EXISTS panels (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         set_name TEXT NOT NULL,
         panel_type TEXT,
-        status TEXT DEFAULT 'available',
+        status TEXT DEFAULT 'available',  -- available, in_use
         job_id INTEGER,
         notes TEXT,
         FOREIGN KEY (job_id) REFERENCES jobs(id)
     )''')
+    # Excavation data
     c.execute('''CREATE TABLE IF NOT EXISTS excavation (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         job_id INTEGER UNIQUE,
@@ -94,6 +103,7 @@ def init_db():
         notes TEXT,
         FOREIGN KEY (job_id) REFERENCES jobs(id)
     )''')
+    # Settings for dropdowns
     c.execute('''CREATE TABLE IF NOT EXISTS settings (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         category TEXT NOT NULL,
@@ -106,7 +116,10 @@ def init_db():
         FOREIGN KEY (job_id) REFERENCES jobs(id),
         FOREIGN KEY (user_id) REFERENCES users(id),
         UNIQUE(job_id, user_id)
-    )''')    c.execute("SELECT COUNT(*) FROM users")
+    )''')
+    
+    # Default users if none exist
+    c.execute("SELECT COUNT(*) FROM users")
     if c.fetchone()[0] == 0:
         users = [
             ('admin', generate_password_hash('admin123'), 'admin'),
@@ -114,12 +127,15 @@ def init_db():
             ('wall1', generate_password_hash('wall'), 'wall'),
         ]
         c.executemany("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)", users)
+        # Sample panels
         panels = [
             ('Set A - Footing', 'footing', 'available', None, ''),
             ('Set B - Wall 8ft', 'wall', 'available', None, ''),
             ('Set C - Wall 4ft', 'wall', 'available', None, ''),
         ]
         c.executemany("INSERT INTO panels (set_name, panel_type, status, job_id, notes) VALUES (?, ?, ?, ?, ?)", panels)
+    
+    # Default dropdown options if none exist
     c.execute("SELECT COUNT(*) FROM settings")
     if c.fetchone()[0] == 0:
         defaults = [
@@ -137,8 +153,11 @@ def init_db():
             ('soil_type', 'Mixed'),
         ]
         c.executemany("INSERT INTO settings (category, value) VALUES (?, ?)", defaults)
+    
     conn.commit()
     conn.close()
+
+    # Ensure caption column exists (for existing databases)
     try:
         conn = get_db()
         conn.execute("ALTER TABLE files ADD COLUMN caption TEXT")
@@ -164,7 +183,86 @@ def login_required(f):
 @app.route('/')
 def index():
     if 'user_id' not in session:
-        return redirect(@app.route('/job/new', methods=['GET', 'POST'])
+        return redirect(url_for('login'))
+    return redirect(url_for('jobs'))
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    if request.method == 'POST':
+        username = request.form['username']
+        password = request.form['password']
+        conn = get_db()
+        user = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+        conn.close()
+        if user and check_password_hash(user['password_hash'], password):
+            session['user_id'] = user['id']
+            session['username'] = user['username']
+            session['role'] = user['role']
+            flash('Logged in successfully!', 'success')
+            return redirect(url_for('jobs'))
+        else:
+            flash('Invalid username or password', 'danger')
+    return render_template('login.html')
+
+@app.route('/change-password', methods=['GET', 'POST'])
+@login_required
+def change_password():
+    if request.method == 'POST':
+        current = request.form.get('current_password')
+        new_pass = request.form.get('new_password')
+        confirm = request.form.get('confirm_password')
+        conn = get_db()
+        user = conn.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],)).fetchone()
+        if not check_password_hash(user['password_hash'], current):
+            flash('Current password is wrong', 'danger')
+        elif new_pass != confirm:
+            flash('New passwords do not match', 'warning')
+        elif len(new_pass) < 4:
+            flash('Password too short', 'warning')
+        else:
+            conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                         (generate_password_hash(new_pass), session['user_id']))
+            conn.commit()
+            flash('Password changed', 'success')
+            conn.close()
+            return redirect(url_for('jobs'))
+        conn.close()
+    return render_template('change_password.html')
+    session.clear()
+    return redirect(url_for('login'))
+
+@app.route('/jobs')
+@login_required
+def jobs():
+    search = request.args.get('search', '').strip()
+    conn = get_db()
+    if session.get('role') == 'admin':
+        if search:
+            jobs_list = conn.execute(
+                "SELECT * FROM jobs WHERE address LIKE ? OR customer LIKE ? ORDER BY created_date DESC",
+                (f'%{search}%', f'%{search}%')
+            ).fetchall()
+        else:
+            jobs_list = conn.execute("SELECT * FROM jobs ORDER BY created_date DESC").fetchall()
+    else:
+        if search:
+            jobs_list = conn.execute("""
+                SELECT j.* FROM jobs j
+                JOIN job_assignments ja ON j.id = ja.job_id
+                WHERE ja.user_id = ? AND (j.address LIKE ? OR j.customer LIKE ?)
+                ORDER BY j.created_date DESC
+            """, (session['user_id'], f'%{search}%', f'%{search}%')).fetchall()
+        else:
+            jobs_list = conn.execute("""
+                SELECT j.* FROM jobs j
+                JOIN job_assignments ja ON j.id = ja.job_id
+                WHERE ja.user_id = ?
+                ORDER BY j.created_date DESC
+            """, (session['user_id'],)).fetchall()
+    conn.close()
+    return render_template('jobs.html', jobs=jobs_list, search=search)
+
+@app.route('/job/new', methods=['GET', 'POST'])
 @login_required
 def new_job():
     if session.get('role') != 'admin':
@@ -257,8 +355,65 @@ def assign_job(job_id):
     job = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     conn.close()
     return render_template('assign_job.html', job=job, users=users, assigned=assigned)
+@app.route('/job/<int:job_id>')
+@login_required
+def job_detail(job_id):
+    conn = get_db()
+    job = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    if not job:
+        conn.close()
+        flash('Job not found', 'danger')
+        return redirect(url_for('jobs'))
+    files = conn.execute("SELECT * FROM files WHERE job_id = ? ORDER BY upload_date DESC", (job_id,)).fetchall()
+    notes = conn.execute("SELECT * FROM notes WHERE job_id = ? ORDER BY created_date DESC", (job_id,)).fetchall()
+    panels = conn.execute("SELECT * FROM panels WHERE job_id = ? OR status = 'available'", (job_id,)).fetchall()
+    excavation = conn.execute("SELECT * FROM excavation WHERE job_id = ?", (job_id,)).fetchone()
+    dig_types = conn.execute("SELECT value FROM settings WHERE category = 'dig_type' ORDER BY value").fetchall()
+    trucks = conn.execute("SELECT value FROM settings WHERE category = 'truck_type' ORDER BY value").fetchall()
+    contractors = conn.execute("SELECT value FROM settings WHERE category = 'contractor' ORDER BY value").fetchall()
+    soils = conn.execute("SELECT value FROM settings WHERE category = 'soil_type' ORDER BY value").fetchall()
+    conn.close()
+    return render_template('job.html', job=job, files=files, notes=notes, panels=panels,
+                           excavation=excavation, dig_types=dig_types, trucks=trucks,
+                           contractors=contractors, soils=soils)
 
-@app.route('/@app.route('/download/<int:file_id>')
+@app.route('/job/<int:job_id>/upload', methods=['POST'])
+@login_required
+def upload_file(job_id):
+    if 'file' not in request.files:
+        flash('No file selected', 'warning')
+        return redirect(url_for('job_detail', job_id=job_id))
+    file = request.files['file']
+    category = request.form.get('category', 'other')
+    caption = request.form.get('caption', '').strip()
+    if file and allowed_file(file.filename):
+        filename = secure_filename(file.filename)
+        # Unique filename
+        unique_name = f"{job_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{filename}"
+        filepath = os.path.join(app.config['UPLOAD_FOLDER'], unique_name)
+        file.save(filepath)
+        conn = get_db()
+        conn.execute("INSERT INTO files (job_id, filename, stored_name, category, uploaded_by, upload_date, caption) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     (job_id, filename, unique_name, category, session['username'], datetime.now().strftime('%Y-%m-%d %H:%M'), caption))
+        conn.commit()
+        conn.close()
+        flash('File uploaded!', 'success')
+    else:
+        flash('Invalid file type', 'danger')
+    return redirect(url_for('job_detail', job_id=job_id))
+
+@app.route('/view/<int:file_id>')
+@login_required
+def view_file(file_id):
+    conn = get_db()
+    file_rec = conn.execute("SELECT * FROM files WHERE id = ?", (file_id,)).fetchone()
+    conn.close()
+    if not file_rec or not file_rec['stored_name']:
+        flash('File not found', 'danger')
+        return redirect(url_for('jobs'))
+    return send_from_directory(app.config['UPLOAD_FOLDER'], file_rec['stored_name'], as_attachment=False)
+
+@app.route('/download/<int:file_id>')
 @login_required
 def download_file(file_id):
     conn = get_db()
@@ -273,6 +428,7 @@ def download_file(file_id):
 @login_required
 def add_note(job_id):
     note_text = request.form.get('note_text', '')
+    # Simple takeoff fields
     takeoff = {
         'footing_lf': request.form.get('footing_lf', ''),
         'wall_sf': request.form.get('wall_sf', ''),
@@ -289,6 +445,110 @@ def add_note(job_id):
     conn.close()
     flash('Notes / takeoff saved!', 'success')
     return redirect(url_for('job_detail', job_id=job_id))
+
+@app.route('/panels')
+@login_required
+def panels():
+    conn = get_db()
+    panels_list = conn.execute("""SELECT p.*, j.address FROM panels p
+                                  LEFT JOIN jobs j ON p.job_id = j.id
+                                  ORDER BY p.status, p.set_name""").fetchall()
+    jobs = conn.execute("SELECT id, address FROM jobs WHERE status = 'active'").fetchall()
+    conn.close()
+    return render_template('panels.html', panels=panels_list, jobs=jobs)
+
+@app.route('/panel/assign', methods=['POST'])
+@login_required
+def assign_panel():
+    panel_id = request.form['panel_id']
+    job_id = request.form.get('job_id') or None
+    status = 'in_use' if job_id else 'available'
+    conn = get_db()
+    conn.execute("UPDATE panels SET job_id = ?, status = ? WHERE id = ?", (job_id, status, panel_id))
+    conn.commit()
+    conn.close()
+    flash('Panel updated!', 'success')
+    return redirect(url_for('panels'))
+
+@app.route('/admin/users')
+@login_required
+def manage_users():
+    if session.get('role') != 'admin':
+        flash('Admin only', 'warning')
+        return redirect(url_for('jobs'))
+    conn = get_db()
+    users = conn.execute("SELECT id, username, role FROM users ORDER BY username").fetchall()
+    conn.close()
+    return render_template('users.html', users=users)
+
+@app.route('/admin/users/add', methods=['POST'])
+@login_required
+def add_user():
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    username = request.form['username'].strip()
+    password = request.form['password']
+    role = request.form['role']
+    if not username or not password:
+        flash('Username and password required', 'warning')
+        return redirect(url_for('manage_users'))
+    conn = get_db()
+    try:
+        conn.execute("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                     (username, generate_password_hash(password), role))
+        conn.commit()
+        flash(f'User {username} added', 'success')
+    except sqlite3.IntegrityError:
+        flash('Username already exists', 'danger')
+    conn.close()
+    return redirect(url_for('manage_users'))
+
+@app.route('/admin/users/delete/<int:user_id>', methods=['POST'])
+@login_required
+def delete_user(user_id):
+    if session.get('role') != 'admin':
+        flash('Admin only', 'warning')
+        return redirect(url_for('manage_users'))
+    if user_id == session.get('user_id'):
+        flash('You cannot delete yourself', 'danger')
+        return redirect(url_for('manage_users'))
+    conn = get_db()
+    conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    conn.commit()
+    conn.close()
+    flash('User deleted', 'success')
+    return redirect(url_for('manage_users'))
+
+@app.route('/admin/users/set-password/<int:user_id>', methods=['POST'])
+@login_required
+def admin_set_password(user_id):
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    new_pass = request.form.get('new_password', '').strip()
+    if len(new_pass) < 4:
+        flash('Password too short', 'warning')
+        return redirect(url_for('manage_users'))
+    conn = get_db()
+    conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                 (generate_password_hash(new_pass), user_id))
+    conn.commit()
+    conn.close()
+    flash('Password updated', 'success')
+    return redirect(url_for('manage_users'))
+
+@app.route('/admin/users/change-role/<int:user_id>', methods=['POST'])
+@login_required
+def change_role(user_id):
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    new_role = request.form.get('role')
+    if new_role in ['admin', 'footing', 'wall', 'office']:
+        conn = get_db()
+        conn.execute("UPDATE users SET role = ? WHERE id = ?", (new_role, user_id))
+        conn.commit()
+        conn.close()
+        flash('Role updated', 'success')
+    return redirect(url_for('manage_users'))
 
 @app.route('/job/<int:job_id>/excavation', methods=['POST'])
 @login_required
@@ -319,4 +579,47 @@ def save_excavation(job_id):
                         hauling_contractor, hauling_hours, hauling_truck, hauling_notes, soil_type, subsurface, notes, job_id)
                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""", data)
     conn.commit()
-    conn.close
+    conn.close()
+    flash('Excavation saved', 'success')
+    return redirect(url_for('job_detail', job_id=job_id))
+
+@app.route('/admin/settings')
+@login_required
+def settings():
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    conn = get_db()
+    options = conn.execute("SELECT * FROM settings ORDER BY category, value").fetchall()
+    conn.close()
+    return render_template('settings.html', options=options)
+
+@app.route('/admin/settings/add', methods=['POST'])
+@login_required
+def add_setting():
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    category = request.form.get('category')
+    value = request.form.get('value', '').strip()
+    if category and value:
+        conn = get_db()
+        conn.execute("INSERT INTO settings (category, value) VALUES (?, ?)", (category, value))
+        conn.commit()
+        conn.close()
+        flash('Option added', 'success')
+    return redirect(url_for('settings'))
+
+@app.route('/admin/settings/delete/<int:opt_id>', methods=['POST'])
+@login_required
+def delete_setting(opt_id):
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    conn = get_db()
+    conn.execute("DELETE FROM settings WHERE id = ?", (opt_id,))
+    conn.commit()
+    conn.close()
+    flash('Option removed', 'success')
+    return redirect(url_for('settings'))
+
+if __name__ == '__main__':
+    port = int(os.environ.get('PORT', 5000))
+    app.run(host='0.0.0.0', port=port, debug=True)
