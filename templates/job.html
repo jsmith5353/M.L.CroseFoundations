@@ -58,6 +58,10 @@
         {% if session.role == 'admin' %}
             <a href="{{ url_for('assign_job', job_id=job.id) }}" class="btn">Assign to Foremen</a>
             <a href="{{ url_for('export_job', job_id=job.id) }}" class="btn btn-green">Export for Invoicing</a>
+            <a href="{{ url_for('edit_job', job_id=job.id) }}" class="btn">Edit Job</a>
+            <form method="POST" action="{{ url_for('delete_job', job_id=job.id) }}" style="display:inline;" onsubmit="return confirm('Delete this job permanently?');">
+                <button type="submit" class="btn" style="background:#dc3545;">Delete Job</button>
+            </form>
         {% endif %}
 
         <div class="card">
