@@ -263,11 +263,11 @@ def jobs():
     if session.get('role') == 'admin':
         if search:
             jobs_list = conn.execute(
-                "SELECT * FROM jobs WHERE address LIKE ? OR customer LIKE ? ORDER BY created_date DESC",
+                "SELECT * FROM jobs WHERE status != 'complete' AND (address LIKE ? OR customer LIKE ?) ORDER BY created_date DESC",
                 (f'%{search}%', f'%{search}%')
             ).fetchall()
         else:
-            jobs_list = conn.execute("SELECT * FROM jobs ORDER BY created_date DESC").fetchall()
+            jobs_list = conn.execute("SELECT * FROM jobs WHERE status != 'complete' ORDER BY created_date DESC").fetchall()
     else:
         if search:
             jobs_list = conn.execute("""
@@ -302,6 +302,31 @@ def jobs():
         conn.close()
         enriched.append(job_dict)
     return render_template('jobs.html', jobs=enriched, search=search)
+
+@app.route('/jobs/completed')
+@login_required
+def completed_jobs():
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    conn = get_db()
+    jobs_list = conn.execute("SELECT * FROM jobs WHERE status = 'complete' ORDER BY created_date DESC").fetchall()
+    conn.close()
+    enriched = []
+    for job in jobs_list:
+        job_dict = dict(job)
+        conn = get_db()
+        assigned = conn.execute("""
+            SELECT u.username FROM users u
+            JOIN job_assignments ja ON u.id = ja.user_id
+            WHERE ja.job_id = ?
+        """, (job_dict['id'],)).fetchall()
+        job_dict['assigned'] = [a['username'] for a in assigned]
+        note_count = conn.execute("SELECT COUNT(*) FROM notes WHERE job_id = ?", (job_dict['id'],)).fetchone()[0]
+        job_dict['note_count'] = note_count
+        job_dict['map_link'] = job_dict.get('map_link') or ''
+        conn.close()
+        enriched.append(job_dict)
+    return render_template('jobs.html', jobs=enriched, search='', completed=True)
 
 @app.route('/job/new', methods=['GET', 'POST'])
 @login_required
@@ -347,16 +372,47 @@ def update_map_link(job_id):
     conn.close()
     flash('Map pin saved', 'success')
     return redirect(url_for('job_detail', job_id=job_id))
+
+@app.route('/job/<int:job_id>/edit', methods=['GET', 'POST'])
 @login_required
-def update_status(job_id):
-    new_status = request.form.get('status')
-    if new_status in ['active', 'started', 'footings_done', 'walls_done', 'complete']:
-        conn = get_db()
-        conn.execute("UPDATE jobs SET status = ? WHERE id = ?", (new_status, job_id))
-        conn.commit()
+def edit_job(job_id):
+    if session.get('role') != 'admin':
+        flash('Admin only', 'warning')
+        return redirect(url_for('job_detail', job_id=job_id))
+    conn = get_db()
+    job = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    if not job:
         conn.close()
-        flash('Status updated', 'success')
-    return redirect(url_for('job_detail', job_id=job_id))
+        flash('Job not found', 'danger')
+        return redirect(url_for('jobs'))
+    if request.method == 'POST':
+        address = request.form.get('address', '').strip()
+        customer = request.form.get('customer', '').strip()
+        if address:
+            conn.execute("UPDATE jobs SET address = ?, customer = ? WHERE id = ?", (address, customer, job_id))
+            conn.commit()
+            flash('Job updated', 'success')
+        conn.close()
+        return redirect(url_for('job_detail', job_id=job_id))
+    conn.close()
+    return render_template('edit_job.html', job=job)
+
+@app.route('/job/<int:job_id>/delete', methods=['POST'])
+@login_required
+def delete_job(job_id):
+    if session.get('role') != 'admin':
+        flash('Admin only', 'warning')
+        return redirect(url_for('jobs'))
+    conn = get_db()
+    conn.execute("DELETE FROM job_assignments WHERE job_id = ?", (job_id,))
+    conn.execute("DELETE FROM notes WHERE job_id = ?", (job_id,))
+    conn.execute("DELETE FROM files WHERE job_id = ?", (job_id,))
+    conn.execute("DELETE FROM excavation WHERE job_id = ?", (job_id,))
+    conn.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+    conn.commit()
+    conn.close()
+    flash('Job deleted', 'success')
+    return redirect(url_for('jobs'))
 
 @app.route('/job/<int:job_id>/export')
 @login_required
