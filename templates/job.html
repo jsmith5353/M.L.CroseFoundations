@@ -33,6 +33,17 @@
         <h2>{{ job.address }}</h2>
         <p>Customer: {{ job.customer or 'N/A' }} | Status: <strong>{{ job.status }}</strong></p>
 
+        {% if job.map_link %}
+            <a href="{{ job.map_link }}" target="_blank" class="btn" style="background:#198754;">Open in Maps</a>
+        {% endif %}
+
+        {% if session.role == 'admin' %}
+            <form method="POST" action="{{ url_for('update_map_link', job_id=job.id) }}" style="margin: 12px 0;">
+                <input type="text" name="map_link" placeholder="Paste Google/Apple Maps pin link" value="{{ job.map_link or '' }}" style="max-width: 400px; display:inline-block;">
+                <button type="submit" class="btn">Save Pin</button>
+            </form>
+        {% endif %}
+
         <form method="POST" action="{{ url_for('update_status', job_id=job.id) }}" style="margin-bottom: 16px;">
             <select name="status">
                 <option value="active" {% if job.status == 'active' %}selected{% endif %}>Active</option>
