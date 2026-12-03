@@ -187,6 +187,8 @@ def has_permission(perm):
 @app.context_processor
 def inject_permissions():
     return dict(has_permission=has_permission)
+
+def login_required(f):
     from functools import wraps
     @wraps(f)
     def decorated(*args, **kwargs):
@@ -282,6 +284,19 @@ def jobs():
                 ORDER BY j.created_date DESC
             """, (session['user_id'],)).fetchall()
     conn.close()
+    # Attach assigned users and note counts
+    for job in jobs_list:
+        job = dict(job)
+        conn = get_db()
+        assigned = conn.execute("""
+            SELECT u.username FROM users u
+            JOIN job_assignments ja ON u.id = ja.user_id
+            WHERE ja.job_id = ?
+        """, (job['id'],)).fetchall()
+        job['assigned'] = [a['username'] for a in assigned]
+        note_count = conn.execute("SELECT COUNT(*) FROM notes WHERE job_id = ?", (job['id'],)).fetchone()[0]
+        job['note_count'] = note_count
+        conn.close()
     return render_template('jobs.html', jobs=jobs_list, search=search)
 
 @app.route('/job/new', methods=['GET', 'POST'])
@@ -402,26 +417,26 @@ def job_detail(job_id):
 @app.route('/job/<int:job_id>/upload', methods=['POST'])
 @login_required
 def upload_file(job_id):
-    if 'file' not in request.files:
-        flash('No file selected', 'warning')
-        return redirect(url_for('job_detail', job_id=job_id))
-    file = request.files['file']
+    files = request.files.getlist('files')
     category = request.form.get('category', 'other')
     caption = request.form.get('caption', '').strip()
-    if file and allowed_file(file.filename):
-        filename = secure_filename(file.filename)
-        # Unique filename
-        unique_name = f"{job_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{filename}"
-        filepath = os.path.join(app.config['UPLOAD_FOLDER'], unique_name)
-        file.save(filepath)
-        conn = get_db()
-        conn.execute("INSERT INTO files (job_id, filename, stored_name, category, uploaded_by, upload_date, caption) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                     (job_id, filename, unique_name, category, session['username'], datetime.now().strftime('%Y-%m-%d %H:%M'), caption))
-        conn.commit()
-        conn.close()
-        flash('File uploaded!', 'success')
+    uploaded = 0
+    conn = get_db()
+    for file in files[:6]:
+        if file and file.filename and allowed_file(file.filename):
+            filename = secure_filename(file.filename)
+            unique_name = f"{job_id}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_{filename}"
+            filepath = os.path.join(app.config['UPLOAD_FOLDER'], unique_name)
+            file.save(filepath)
+            conn.execute("INSERT INTO files (job_id, filename, stored_name, category, uploaded_by, upload_date, caption) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                         (job_id, filename, unique_name, category, session['username'], datetime.now().strftime('%Y-%m-%d %H:%M'), caption))
+            uploaded += 1
+    conn.commit()
+    conn.close()
+    if uploaded:
+        flash(f'{uploaded} file(s) uploaded!', 'success')
     else:
-        flash('Invalid file type', 'danger')
+        flash('No valid files selected', 'warning')
     return redirect(url_for('job_detail', job_id=job_id))
 
 @app.route('/view/<int:file_id>')
