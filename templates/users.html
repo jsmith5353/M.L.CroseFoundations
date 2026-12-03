@@ -10,8 +10,9 @@
         .btn { background: #0d6efd; color: white; padding: 8px 14px; border: none; border-radius: 6px; text-decoration: none; }
         .btn-red { background: #dc3545; }
         table { width: 100%; border-collapse: collapse; }
-        td, th { padding: 8px; text-align: left; border-bottom: 1px solid #ddd; }
+        td, th { padding: 8px; text-align: left; border-bottom: 1px solid #ddd; vertical-align: top; }
         input, select { padding: 8px; margin: 4px; border-radius: 4px; border: 1px solid #ccc; }
+        .perms label { display: block; font-size: 0.85rem; }
     </style>
 </head>
 <body>
@@ -19,28 +20,44 @@
     <h2>Users</h2>
     <div class="card">
         <table>
-            <tr><th>Username</th><th>Role</th><th></th></tr>
+            <tr><th>Username</th><th>Title</th><th>Permissions</th><th>Actions</th></tr>
             {% for u in users %}
+            {% set p = u.permissions|fromjson %}
             <tr>
                 <td>{{ u.username }}</td>
                 <td>{{ u.role }}</td>
+                <td class="perms">
+                    {% if u.role != 'admin' %}
+                    <form method="POST" action="{{ url_for('update_permissions', user_id=u.id) }}">
+                        <label><input type="checkbox" name="create_jobs" {% if p.create_jobs %}checked{% endif %}> Create Jobs</label>
+                        <label><input type="checkbox" name="assign_jobs" {% if p.assign_jobs %}checked{% endif %}> Assign Jobs</label>
+                        <label><input type="checkbox" name="upload_files" {% if p.upload_files %}checked{% endif %}> Upload Files</label>
+                        <label><input type="checkbox" name="edit_excavation" {% if p.edit_excavation %}checked{% endif %}> Edit Excavation</label>
+                        <label><input type="checkbox" name="view_all_jobs" {% if p.view_all_jobs %}checked{% endif %}> View All Jobs</label>
+                        <label><input type="checkbox" name="export" {% if p.export %}checked{% endif %}> Export</label>
+                        <button type="submit" class="btn" style="margin-top:6px;">Save Perms</button>
+                    </form>
+                    {% else %}
+                    Full access
+                    {% endif %}
+                </td>
                 <td>
                     {% if u.id != session.user_id %}
                     <form method="POST" action="{{ url_for('delete_user', user_id=u.id) }}" style="display:inline;">
                         <button type="submit" class="btn btn-red" onclick="return confirm('Delete this user?')">Delete</button>
                     </form>
                     <form method="POST" action="{{ url_for('admin_set_password', user_id=u.id) }}" style="display:inline; margin-left: 6px;">
-                        <input type="text" name="new_password" placeholder="New password" style="width: 120px;">
+                        <input type="text" name="new_password" placeholder="New password" style="width: 100px;">
                         <button type="submit" class="btn">Set Password</button>
                     </form>
                     <form method="POST" action="{{ url_for('change_role', user_id=u.id) }}" style="display:inline; margin-left: 6px;">
                         <select name="role">
-                            <option value="footing" {% if u.role == 'footing' %}selected{% endif %}>Footing</option>
-                            <option value="wall" {% if u.role == 'wall' %}selected{% endif %}>Wall</option>
-                            <option value="office" {% if u.role == 'office' %}selected{% endif %}>Office</option>
                             <option value="admin" {% if u.role == 'admin' %}selected{% endif %}>Admin</option>
+                            {% for r in roles %}
+                            <option value="{{ r.value }}" {% if u.role == r.value %}selected{% endif %}>{{ r.value }}</option>
+                            {% endfor %}
                         </select>
-                        <button type="submit" class="btn">Change Role</button>
+                        <button type="submit" class="btn">Change Title</button>
                     </form>
                     {% endif %}
                 </td>
@@ -54,13 +71,22 @@
             <input type="text" name="username" placeholder="Username" required>
             <input type="text" name="password" placeholder="Password" required>
             <select name="role">
-                <option value="footing">Footing Foreman</option>
-                <option value="wall">Wall Foreman</option>
-                <option value="office">Office</option>
                 <option value="admin">Admin</option>
+                {% for r in roles %}
+                <option value="{{ r.value }}">{{ r.value }}</option>
+                {% endfor %}
             </select>
+            <div class="perms" style="margin: 10px 0;">
+                <label><input type="checkbox" name="create_jobs"> Create Jobs</label>
+                <label><input type="checkbox" name="assign_jobs"> Assign Jobs</label>
+                <label><input type="checkbox" name="upload_files" checked> Upload Files</label>
+                <label><input type="checkbox" name="edit_excavation"> Edit Excavation</label>
+                <label><input type="checkbox" name="view_all_jobs"> View All Jobs</label>
+                <label><input type="checkbox" name="export"> Export</label>
+            </div>
             <button type="submit" class="btn">Add User</button>
         </form>
     </div>
+    <p style="font-size: 0.9rem;">To add new titles (roles), go to Settings and add under "User Title / Role".</p>
 </body>
 </html>
