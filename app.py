@@ -285,19 +285,23 @@ def jobs():
             """, (session['user_id'],)).fetchall()
     conn.close()
     # Attach assigned users and note counts
+    enriched = []
     for job in jobs_list:
-        job = dict(job)
+        job_dict = dict(job)
         conn = get_db()
         assigned = conn.execute("""
             SELECT u.username FROM users u
             JOIN job_assignments ja ON u.id = ja.user_id
             WHERE ja.job_id = ?
-        """, (job['id'],)).fetchall()
-        job['assigned'] = [a['username'] for a in assigned]
-        note_count = conn.execute("SELECT COUNT(*) FROM notes WHERE job_id = ?", (job['id'],)).fetchone()[0]
-        job['note_count'] = note_count
+        """, (job_dict['id'],)).fetchall()
+        job_dict['assigned'] = [a['username'] for a in assigned]
+        note_count = conn.execute("SELECT COUNT(*) FROM notes WHERE job_id = ?", (job_dict['id'],)).fetchone()[0]
+        job_dict['note_count'] = note_count
+        # Safe map_link
+        job_dict['map_link'] = job_dict.get('map_link') or ''
         conn.close()
-    return render_template('jobs.html', jobs=jobs_list, search=search)
+        enriched.append(job_dict)
+    return render_template('jobs.html', jobs=enriched, search=search)
 
 @app.route('/job/new', methods=['GET', 'POST'])
 @login_required
@@ -317,6 +321,18 @@ def new_job():
         flash('Job created!', 'success')
         return redirect(url_for('jobs'))
     return render_template('new_job.html')
+
+@app.route('/job/<int:job_id>/status', methods=['POST'])
+@login_required
+def update_status(job_id):
+    new_status = request.form.get('status')
+    if new_status in ['active', 'started', 'footings_done', 'walls_done', 'complete']:
+        conn = get_db()
+        conn.execute("UPDATE jobs SET status = ? WHERE id = ?", (new_status, job_id))
+        conn.commit()
+        conn.close()
+        flash('Status updated', 'success')
+    return redirect(url_for('job_detail', job_id=job_id))
 
 @app.route('/job/<int:job_id>/map', methods=['POST'])
 @login_required
@@ -409,11 +425,22 @@ def assign_job(job_id):
 @login_required
 def job_detail(job_id):
     conn = get_db()
-    job = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    try:
+        job = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    except:
+        # Column missing — force add it
+        try:
+            conn.execute("ALTER TABLE jobs ADD COLUMN map_link TEXT")
+            conn.commit()
+        except:
+            pass
+        job = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     if not job:
         conn.close()
         flash('Job not found', 'danger')
         return redirect(url_for('jobs'))
+    job = dict(job)
+    job['map_link'] = job.get('map_link') or ''
     files = conn.execute("SELECT * FROM files WHERE job_id = ? ORDER BY upload_date DESC", (job_id,)).fetchall()
     notes = conn.execute("SELECT * FROM notes WHERE job_id = ? ORDER BY created_date DESC", (job_id,)).fetchall()
     panels = conn.execute("SELECT * FROM panels WHERE job_id = ? OR status = 'available'", (job_id,)).fetchall()
