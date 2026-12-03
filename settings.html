@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #4a4a4a; color: #fff; padding: 20px; }
+        .card { background: #fff; color: #222; padding: 16px; border-radius: 8px; margin-bottom: 16px; }
+        .btn { background: #0d6efd; color: white; padding: 8px 14px; border: none; border-radius: 6px; }
+        .btn-red { background: #dc3545; }
+        input, select { padding: 8px; margin: 4px; border-radius: 4px; border: 1px solid #ccc; }
+    </style>
+</head>
+<body>
+    <a href="{{ url_for('jobs') }}" style="color: #fff;">← Back to Jobs</a>
+    <h2>Settings - Dropdown Options</h2>
+    <div class="card">
+        <h3>Add New Option</h3>
+        <form method="POST" action="{{ url_for('add_setting') }}">
+            <select name="category">
+                <option value="dig_type">Dig Type</option>
+                <option value="truck_type">Truck Type</option>
+                <option value="contractor">Contractor</option>
+                <option value="soil_type">Soil Type</option>
+                <option value="user_role">User Title / Role</option>
+            </select>
+            <input type="text" name="value" placeholder="New option" required>
+            <button type="submit" class="btn">Add</button>
+        </form>
+    </div>
+    <div class="card">
+        <h3>Current Options</h3>
+        {% for opt in options %}
+            <div style="margin: 6px 0;">
+                <strong>{{ opt.category }}:</strong> {{ opt.value }}
+                <form method="POST" action="{{ url_for('delete_setting', opt_id=opt.id) }}" style="display:inline;">
+                    <button type="submit" class="btn btn-red" style="padding: 4px 8px;">Remove</button>
+                </form>
+            </div>
+        {% endfor %}
+    </div>
+</body>
+</html>

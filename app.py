@@ -41,7 +41,8 @@ def init_db():
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT UNIQUE NOT NULL,
         password_hash TEXT NOT NULL,
-        role TEXT NOT NULL  -- admin, footing, wall
+        role TEXT NOT NULL,
+        permissions TEXT DEFAULT '{}'
     )''')
     # Jobs
     c.execute('''CREATE TABLE IF NOT EXISTS jobs (
@@ -154,6 +155,12 @@ def init_db():
         ]
         c.executemany("INSERT INTO settings (category, value) VALUES (?, ?)", defaults)
     
+    # Ensure permissions column exists
+    try:
+        conn.execute("ALTER TABLE users ADD COLUMN permissions TEXT DEFAULT '{}'")
+    except:
+        pass
+    
     conn.commit()
     conn.close()
 
@@ -171,7 +178,15 @@ init_db()
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
-def login_required(f):
+def has_permission(perm):
+    if session.get('role') == 'admin':
+        return True
+    perms = session.get('permissions', {})
+    return perms.get(perm, False)
+
+@app.context_processor
+def inject_permissions():
+    return dict(has_permission=has_permission)
     from functools import wraps
     @wraps(f)
     def decorated(*args, **kwargs):
@@ -198,6 +213,10 @@ def login():
             session['user_id'] = user['id']
             session['username'] = user['username']
             session['role'] = user['role']
+            try:
+                session['permissions'] = json.loads(user['permissions'] or '{}')
+            except:
+                session['permissions'] = {}
             flash('Logged in successfully!', 'success')
             return redirect(url_for('jobs'))
         else:
@@ -228,6 +247,9 @@ def change_password():
             return redirect(url_for('jobs'))
         conn.close()
     return render_template('change_password.html')
+
+@app.route('/logout')
+def logout():
     session.clear()
     return redirect(url_for('login'))
 
@@ -477,9 +499,10 @@ def manage_users():
         flash('Admin only', 'warning')
         return redirect(url_for('jobs'))
     conn = get_db()
-    users = conn.execute("SELECT id, username, role FROM users ORDER BY username").fetchall()
+    users = conn.execute("SELECT id, username, role, permissions FROM users ORDER BY username").fetchall()
+    roles = conn.execute("SELECT value FROM settings WHERE category = 'user_role' ORDER BY value").fetchall()
     conn.close()
-    return render_template('users.html', users=users)
+    return render_template('users.html', users=users, roles=roles)
 
 @app.route('/admin/users/add', methods=['POST'])
 @login_required
@@ -489,13 +512,21 @@ def add_user():
     username = request.form['username'].strip()
     password = request.form['password']
     role = request.form['role']
+    perms = {
+        'create_jobs': 'create_jobs' in request.form,
+        'assign_jobs': 'assign_jobs' in request.form,
+        'upload_files': 'upload_files' in request.form,
+        'edit_excavation': 'edit_excavation' in request.form,
+        'view_all_jobs': 'view_all_jobs' in request.form,
+        'export': 'export' in request.form,
+    }
     if not username or not password:
         flash('Username and password required', 'warning')
         return redirect(url_for('manage_users'))
     conn = get_db()
     try:
-        conn.execute("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
-                     (username, generate_password_hash(password), role))
+        conn.execute("INSERT INTO users (username, password_hash, role, permissions) VALUES (?, ?, ?, ?)",
+                     (username, generate_password_hash(password), role, json.dumps(perms)))
         conn.commit()
         flash(f'User {username} added', 'success')
     except sqlite3.IntegrityError:
@@ -536,18 +567,37 @@ def admin_set_password(user_id):
     flash('Password updated', 'success')
     return redirect(url_for('manage_users'))
 
+@app.route('/admin/users/update-permissions/<int:user_id>', methods=['POST'])
+@login_required
+def update_permissions(user_id):
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    perms = {
+        'create_jobs': 'create_jobs' in request.form,
+        'assign_jobs': 'assign_jobs' in request.form,
+        'upload_files': 'upload_files' in request.form,
+        'edit_excavation': 'edit_excavation' in request.form,
+        'view_all_jobs': 'view_all_jobs' in request.form,
+        'export': 'export' in request.form,
+    }
+    conn = get_db()
+    conn.execute("UPDATE users SET permissions = ? WHERE id = ?", (json.dumps(perms), user_id))
+    conn.commit()
+    conn.close()
+    flash('Permissions updated', 'success')
+    return redirect(url_for('manage_users'))
+
 @app.route('/admin/users/change-role/<int:user_id>', methods=['POST'])
 @login_required
 def change_role(user_id):
     if session.get('role') != 'admin':
         return redirect(url_for('jobs'))
     new_role = request.form.get('role')
-    if new_role in ['admin', 'footing', 'wall', 'office']:
-        conn = get_db()
-        conn.execute("UPDATE users SET role = ? WHERE id = ?", (new_role, user_id))
-        conn.commit()
-        conn.close()
-        flash('Role updated', 'success')
+    conn = get_db()
+    conn.execute("UPDATE users SET role = ? WHERE id = ?", (new_role, user_id))
+    conn.commit()
+    conn.close()
+    flash('Role updated', 'success')
     return redirect(url_for('manage_users'))
 
 @app.route('/job/<int:job_id>/excavation', methods=['POST'])
