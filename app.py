@@ -155,9 +155,9 @@ def init_db():
         ]
         c.executemany("INSERT INTO settings (category, value) VALUES (?, ?)", defaults)
     
-    # Ensure permissions column exists
+    # Ensure map_link column exists
     try:
-        conn.execute("ALTER TABLE users ADD COLUMN permissions TEXT DEFAULT '{}'")
+        conn.execute("ALTER TABLE jobs ADD COLUMN map_link TEXT")
     except:
         pass
     
@@ -308,16 +308,29 @@ def new_job():
     if request.method == 'POST':
         address = request.form['address']
         customer = request.form.get('customer', '')
+        map_link = request.form.get('map_link', '').strip()
         conn = get_db()
-        conn.execute("INSERT INTO jobs (address, customer, created_date) VALUES (?, ?, ?)",
-                     (address, customer, datetime.now().strftime('%Y-%m-%d %H:%M')))
+        conn.execute("INSERT INTO jobs (address, customer, created_date, map_link) VALUES (?, ?, ?, ?)",
+                     (address, customer, datetime.now().strftime('%Y-%m-%d %H:%M'), map_link))
         conn.commit()
         conn.close()
         flash('Job created!', 'success')
         return redirect(url_for('jobs'))
     return render_template('new_job.html')
 
-@app.route('/job/<int:job_id>/status', methods=['POST'])
+@app.route('/job/<int:job_id>/map', methods=['POST'])
+@login_required
+def update_map_link(job_id):
+    if session.get('role') != 'admin':
+        flash('Admin only', 'warning')
+        return redirect(url_for('job_detail', job_id=job_id))
+    map_link = request.form.get('map_link', '').strip()
+    conn = get_db()
+    conn.execute("UPDATE jobs SET map_link = ? WHERE id = ?", (map_link, job_id))
+    conn.commit()
+    conn.close()
+    flash('Map pin saved', 'success')
+    return redirect(url_for('job_detail', job_id=job_id))
 @login_required
 def update_status(job_id):
     new_status = request.form.get('status')
