@@ -175,6 +175,15 @@ def init_db():
 
 init_db()
 
+# One-time: move existing active jobs into upcoming
+try:
+    _c = get_db()
+    _c.execute("UPDATE jobs SET status = 'upcoming' WHERE status = 'active'")
+    _c.commit()
+    _c.close()
+except Exception:
+    pass
+
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
@@ -263,11 +272,11 @@ def jobs():
     if session.get('role') == 'admin':
         if search:
             jobs_list = conn.execute(
-                "SELECT * FROM jobs WHERE status NOT IN ('complete', 'upcoming') AND (address LIKE ? OR customer LIKE ?) ORDER BY created_date DESC",
+                "SELECT * FROM jobs WHERE status NOT IN ('complete', 'upcoming', 'active') AND (address LIKE ? OR customer LIKE ?) ORDER BY created_date DESC",
                 (f'%{search}%', f'%{search}%')
             ).fetchall()
         else:
-            jobs_list = conn.execute("SELECT * FROM jobs WHERE status NOT IN ('complete', 'upcoming') ORDER BY created_date DESC").fetchall()
+            jobs_list = conn.execute("SELECT * FROM jobs WHERE status NOT IN ('complete', 'upcoming', 'active') ORDER BY created_date DESC").fetchall()
     else:
         if search:
             jobs_list = conn.execute("""
