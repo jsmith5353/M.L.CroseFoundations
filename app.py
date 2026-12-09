@@ -263,11 +263,11 @@ def jobs():
     if session.get('role') == 'admin':
         if search:
             jobs_list = conn.execute(
-                "SELECT * FROM jobs WHERE status != 'complete' AND (address LIKE ? OR customer LIKE ?) ORDER BY created_date DESC",
+                "SELECT * FROM jobs WHERE status NOT IN ('complete', 'upcoming') AND (address LIKE ? OR customer LIKE ?) ORDER BY created_date DESC",
                 (f'%{search}%', f'%{search}%')
             ).fetchall()
         else:
-            jobs_list = conn.execute("SELECT * FROM jobs WHERE status != 'complete' ORDER BY created_date DESC").fetchall()
+            jobs_list = conn.execute("SELECT * FROM jobs WHERE status NOT IN ('complete', 'upcoming') ORDER BY created_date DESC").fetchall()
     else:
         if search:
             jobs_list = conn.execute("""
@@ -328,6 +328,31 @@ def completed_jobs():
         enriched.append(job_dict)
     return render_template('jobs.html', jobs=enriched, search='', completed=True)
 
+@app.route('/jobs/upcoming')
+@login_required
+def upcoming_jobs():
+    if session.get('role') != 'admin':
+        return redirect(url_for('jobs'))
+    conn = get_db()
+    jobs_list = conn.execute("SELECT * FROM jobs WHERE status = 'upcoming' ORDER BY created_date DESC").fetchall()
+    conn.close()
+    enriched = []
+    for job in jobs_list:
+        job_dict = dict(job)
+        conn = get_db()
+        assigned = conn.execute("""
+            SELECT u.username FROM users u
+            JOIN job_assignments ja ON u.id = ja.user_id
+            WHERE ja.job_id = ?
+        """, (job_dict['id'],)).fetchall()
+        job_dict['assigned'] = [a['username'] for a in assigned]
+        note_count = conn.execute("SELECT COUNT(*) FROM notes WHERE job_id = ?", (job_dict['id'],)).fetchone()[0]
+        job_dict['note_count'] = note_count
+        job_dict['map_link'] = job_dict.get('map_link') or ''
+        conn.close()
+        enriched.append(job_dict)
+    return render_template('jobs.html', jobs=enriched, search='', upcoming=True)
+
 @app.route('/job/new', methods=['GET', 'POST'])
 @login_required
 def new_job():
@@ -339,8 +364,8 @@ def new_job():
         customer = request.form.get('customer', '')
         map_link = request.form.get('map_link', '').strip()
         conn = get_db()
-        conn.execute("INSERT INTO jobs (address, customer, created_date, map_link) VALUES (?, ?, ?, ?)",
-                     (address, customer, datetime.now().strftime('%Y-%m-%d %H:%M'), map_link))
+        conn.execute("INSERT INTO jobs (address, customer, created_date, map_link, status) VALUES (?, ?, ?, ?, ?)",
+                     (address, customer, datetime.now().strftime('%Y-%m-%d %H:%M'), map_link, 'upcoming'))
         conn.commit()
         conn.close()
         flash('Job created!', 'success')
@@ -351,7 +376,7 @@ def new_job():
 @login_required
 def update_status(job_id):
     new_status = request.form.get('status')
-    if new_status in ['active', 'started', 'footings_done', 'walls_done', 'complete']:
+    if new_status in ['upcoming', 'active', 'started', 'footings_done', 'walls_done', 'complete']:
         conn = get_db()
         conn.execute("UPDATE jobs SET status = ? WHERE id = ?", (new_status, job_id))
         conn.commit()
