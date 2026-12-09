@@ -27,11 +27,12 @@
             <span style="margin-right: 10px;">{{ session.username }} ({{ session.role }})</span>
             <a href="{{ url_for('panels') }}">Panels</a>
             {% if session.role == 'admin' %}
+                <a href="{{ url_for('jobs') }}">Jobs</a>
+                <a href="{{ url_for('upcoming_jobs') }}">Upcoming</a>
+                <a href="{{ url_for('completed_jobs') }}">Completed</a>
                 <a href="{{ url_for('manage_users') }}">Users</a>
                 <a href="{{ url_for('settings') }}">Settings</a>
                 <a href="{{ url_for('new_job') }}">+ New Job</a>
-                <a href="{{ url_for('upcoming_jobs') }}">Upcoming</a>
-                <a href="{{ url_for('completed_jobs') }}">Completed</a>
             {% endif %}
             <a href="{{ url_for('change_password') }}">Change Password</a>
             <a href="/logout">Logout</a>
