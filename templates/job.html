@@ -46,6 +46,7 @@
 
         <form method="POST" action="{{ url_for('update_status', job_id=job.id) }}" style="margin-bottom: 16px;">
             <select name="status">
+                <option value="upcoming" {% if job.status == 'upcoming' %}selected{% endif %}>Upcoming</option>
                 <option value="active" {% if job.status == 'active' %}selected{% endif %}>Active</option>
                 <option value="started" {% if job.status == 'started' %}selected{% endif %}>Started</option>
                 <option value="footings_done" {% if job.status == 'footings_done' %}selected{% endif %}>Footings Done</option>
