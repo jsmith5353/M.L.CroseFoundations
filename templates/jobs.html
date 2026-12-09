@@ -30,6 +30,7 @@
                 <a href="{{ url_for('manage_users') }}">Users</a>
                 <a href="{{ url_for('settings') }}">Settings</a>
                 <a href="{{ url_for('new_job') }}">+ New Job</a>
+                <a href="{{ url_for('upcoming_jobs') }}">Upcoming</a>
                 <a href="{{ url_for('completed_jobs') }}">Completed</a>
             {% endif %}
             <a href="{{ url_for('change_password') }}">Change Password</a>
@@ -44,7 +45,7 @@
                 {% endfor %}
             {% endif %}
         {% endwith %}
-        <h2>{% if completed %}Completed Jobs{% else %}Jobs{% endif %}</h2>
+        <h2>{% if completed %}Completed Jobs{% elif upcoming %}Upcoming Jobs{% else %}Jobs{% endif %}</h2>
         <form method="GET">
             <input type="text" name="search" class="search" placeholder="Search by address or customer..." value="{{ search or '' }}">
         </form>
