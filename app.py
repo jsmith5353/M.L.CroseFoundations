@@ -334,7 +334,7 @@ def upcoming_jobs():
     if session.get('role') != 'admin':
         return redirect(url_for('jobs'))
     conn = get_db()
-    jobs_list = conn.execute("SELECT * FROM jobs WHERE status = 'upcoming' ORDER BY created_date DESC").fetchall()
+    jobs_list = conn.execute("SELECT * FROM jobs WHERE status IN ('upcoming', 'active') ORDER BY created_date DESC").fetchall()
     conn.close()
     enriched = []
     for job in jobs_list:
