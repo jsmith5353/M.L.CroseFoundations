@@ -155,9 +155,21 @@ def init_db():
         ]
         c.executemany("INSERT INTO settings (category, value) VALUES (?, ?)", defaults)
     
-    # Ensure map_link column exists
+    # Ensure map_link and calendar columns exist
     try:
         conn.execute("ALTER TABLE jobs ADD COLUMN map_link TEXT")
+    except:
+        pass
+    try:
+        conn.execute("ALTER TABLE jobs ADD COLUMN scheduled_date TEXT")
+    except:
+        pass
+    try:
+        conn.execute("ALTER TABLE jobs ADD COLUMN projected_start TEXT")
+    except:
+        pass
+    try:
+        conn.execute("ALTER TABLE jobs ADD COLUMN status_history TEXT DEFAULT '{}'")
     except:
         pass
     
@@ -362,6 +374,74 @@ def upcoming_jobs():
         enriched.append(job_dict)
     return render_template('jobs.html', jobs=enriched, search='', upcoming=True)
 
+@app.route('/')
+@login_required
+def index():
+    return redirect(url_for('calendar'))
+
+@app.route('/calendar')
+@login_required
+def calendar():
+    status_filter = request.args.get('status', '')
+    year = int(request.args.get('year', datetime.now().year))
+    month = int(request.args.get('month', datetime.now().month))
+    conn = get_db()
+    if session.get('role') == 'admin':
+        query = "SELECT * FROM jobs WHERE status != 'complete'"
+        params = []
+        if status_filter:
+            query += " AND status = ?"
+            params.append(status_filter)
+        jobs_list = conn.execute(query, params).fetchall()
+    else:
+        jobs_list = conn.execute("""
+            SELECT j.* FROM jobs j
+            JOIN job_assignments ja ON j.id = ja.job_id
+            WHERE ja.user_id = ? AND j.status NOT IN ('complete', 'upcoming')
+        """, (session['user_id'],)).fetchall()
+    conn.close()
+    jobs_data = [dict(j) for j in jobs_list]
+    # Build calendar weeks for the requested month
+    import calendar as cal
+    cal.setfirstweekday(6)  # Sunday start
+    month_cal = cal.monthcalendar(year, month)
+    calendar_weeks = month_cal
+    month_name = datetime(year, month, 1).strftime('%B %Y')
+    return render_template('calendar.html', jobs=jobs_data, calendar_weeks=calendar_weeks, 
+                           month_name=month_name, year=year, month=month)
+
+@app.route('/calendar.ics')
+def calendar_feed():
+    conn = get_db()
+    jobs = conn.execute("SELECT * FROM jobs WHERE status != 'complete' AND scheduled_date IS NOT NULL AND scheduled_date != ''").fetchall()
+    conn.close()
+    ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//JS53 Technologies//Foundation App//EN"]
+    for job in jobs:
+        date = job['scheduled_date'].replace('-', '')
+        ics.append("BEGIN:VEVENT")
+        ics.append(f"UID:job-{job['id']}@mlcrose")
+        ics.append(f"DTSTART;VALUE=DATE:{date}")
+        ics.append(f"SUMMARY:{job['address']} - {job['status'].title()}")
+        ics.append(f"DESCRIPTION:Customer: {job['customer'] or 'N/A'}")
+        ics.append("END:VEVENT")
+    ics.append("END:VCALENDAR")
+    from flask import Response
+    return Response("\r\n".join(ics), mimetype="text/calendar")
+
+@app.route('/job/<int:job_id>/schedule', methods=['POST'])
+@login_required
+def schedule_job(job_id):
+    if session.get('role') != 'admin':
+        flash('Admin only', 'warning')
+        return redirect(url_for('calendar'))
+    date = request.form.get('date', '').strip()
+    conn = get_db()
+    conn.execute("UPDATE jobs SET scheduled_date = ? WHERE id = ?", (date, job_id))
+    conn.commit()
+    conn.close()
+    flash('Job moved on calendar', 'success')
+    return redirect(url_for('calendar'))
+
 @app.route('/job/new', methods=['GET', 'POST'])
 @login_required
 def new_job():
@@ -385,9 +465,19 @@ def new_job():
 @login_required
 def update_status(job_id):
     new_status = request.form.get('status')
-    if new_status in ['upcoming', 'active', 'started', 'footings_done', 'walls_done', 'complete']:
+    if new_status in ['upcoming', 'digging', 'footings', 'walls', 'complete']:
         conn = get_db()
-        conn.execute("UPDATE jobs SET status = ? WHERE id = ?", (new_status, job_id))
+        # Record status history with date
+        job = conn.execute("SELECT status_history FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        history = {}
+        if job and job['status_history']:
+            try:
+                history = json.loads(job['status_history'])
+            except:
+                history = {}
+        history[new_status] = datetime.now().strftime('%Y-%m-%d')
+        conn.execute("UPDATE jobs SET status = ?, status_history = ? WHERE id = ?", 
+                     (new_status, json.dumps(history), job_id))
         conn.commit()
         conn.close()
         flash('Status updated', 'success')
