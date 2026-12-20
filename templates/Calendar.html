@@ -95,8 +95,11 @@
                 <td>
                     {% if day %}
                     <div class="day-num">{{ day }}</div>
-                    {% for job in jobs if job.scheduled_date and job.scheduled_date.endswith('-' ~ '%02d'|format(day)) %}
-                    <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar {{ job.status }}">{{ job.address[:18] }} - {{ job.status|title }}</a>
+                    {% set day_str = '%02d'|format(day) %}
+                    {% for job in jobs %}
+                        {% if job.scheduled_date and job.scheduled_date[-2:] == day_str %}
+                        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar {{ job.status }}">{{ job.address[:18] }} - {{ job.status|title }}</a>
+                        {% endif %}
                     {% endfor %}
                     {% endif %}
                 </td>
