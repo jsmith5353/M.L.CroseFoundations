@@ -47,14 +47,21 @@
         <form method="POST" action="{{ url_for('update_status', job_id=job.id) }}" style="margin-bottom: 16px;">
             <select name="status">
                 <option value="upcoming" {% if job.status == 'upcoming' %}selected{% endif %}>Upcoming</option>
-                <option value="active" {% if job.status == 'active' %}selected{% endif %}>Active</option>
-                <option value="started" {% if job.status == 'started' %}selected{% endif %}>Started</option>
-                <option value="footings_done" {% if job.status == 'footings_done' %}selected{% endif %}>Footings Done</option>
-                <option value="walls_done" {% if job.status == 'walls_done' %}selected{% endif %}>Walls Done</option>
+                <option value="digging" {% if job.status == 'digging' %}selected{% endif %}>Digging</option>
+                <option value="footings" {% if job.status == 'footings' %}selected{% endif %}>Footings</option>
+                <option value="walls" {% if job.status == 'walls' %}selected{% endif %}>Walls</option>
                 <option value="complete" {% if job.status == 'complete' %}selected{% endif %}>Complete</option>
             </select>
             <button type="submit" class="btn">Update Status</button>
         </form>
+
+        {% if session.role == 'admin' %}
+            <form method="POST" action="{{ url_for('schedule_job', job_id=job.id) }}" style="margin-bottom: 16px;">
+                <label>Schedule on Calendar:</label>
+                <input type="date" name="date" value="{{ job.scheduled_date or '' }}">
+                <button type="submit" class="btn">Move to Date</button>
+            </form>
+        {% endif %}
 
         {% if session.role == 'admin' %}
             <a href="{{ url_for('assign_job', job_id=job.id) }}" class="btn">Assign to Foremen</a>
