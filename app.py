@@ -377,6 +377,7 @@ def index():
 @login_required
 def calendar():
     status_filter = request.args.get('status', '')
+    view = request.args.get('view', 'month')
     year = int(request.args.get('year', datetime.now().year))
     month = int(request.args.get('month', datetime.now().month))
     conn = get_db()
@@ -406,7 +407,7 @@ def calendar():
     calendar_weeks = month_cal
     month_name = datetime(year, month, 1).strftime('%B %Y')
     return render_template('calendar.html', jobs=jobs_data, calendar_weeks=calendar_weeks, 
-                           month_name=month_name, year=year, month=month)
+                           month_name=month_name, year=year, month=month, view=view)
 
 @app.route('/calendar.ics')
 def calendar_feed():
