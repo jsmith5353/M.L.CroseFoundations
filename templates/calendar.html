@@ -19,21 +19,17 @@
         .filters, .views { display: flex; flex-wrap: wrap; gap: 6px; }
         .filters a, .views a { color: #fff; text-decoration: none; padding: 6px 12px; background: #444; border-radius: 20px; font-size: 0.85rem; }
         .main { padding: 12px; background: #fff; color: #222; min-height: 100vh; }
-        .calendar { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
-        .calendar th, .calendar td { border: 1px solid #ddd; padding: 4px; text-align: left; height: 70px; vertical-align: top; }
-        .calendar th { background: #f5f5f5; text-align: center; font-size: 0.7rem; }
-        .job-bar { font-size: 0.65rem; padding: 1px 4px; margin: 1px 0; border-radius: 3px; color: white; display: block; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .upcoming { background: #aaa; }
-        .digging { background: #0d6efd; }
-        .footings { background: #198754; }
-        .walls { background: #6f42c1; }
-        .today-btn { background: #0d6efd; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; text-decoration: none; font-size: 0.85rem; }
-        .day-num { font-weight: bold; margin-bottom: 2px; font-size: 0.8rem; }
+        .calendar { width: 100%; border-collapse: collapse; font-size: 0.7rem; }
+        .calendar th, .calendar td { border: 1px solid #ddd; padding: 3px; text-align: left; min-height: 60px; height: auto; vertical-align: top; }
+        .calendar th { background: #f5f5f5; text-align: center; font-size: 0.65rem; }
+        .job-bar { font-size: 0.6rem; padding: 2px 3px; margin: 1px 0; border-radius: 2px; color: white; display: block; text-decoration: none; white-space: normal; word-break: break-word; line-height: 1.2; }
+        .day-num { font-weight: bold; margin-bottom: 2px; font-size: 0.75rem; }
         @media (min-width: 900px) {
             .sidebar { width: 200px; position: fixed; top: 56px; bottom: 0; left: 0; flex-direction: column; }
             .main { margin-left: 200px; padding: 20px; }
             .calendar { font-size: 0.85rem; }
-            .calendar td { height: 90px; padding: 6px; }
+            .calendar td { height: 100px; padding: 6px; }
+            .job-bar { font-size: 0.7rem; white-space: nowrap; }
         }
     </style>
 </head>
@@ -72,9 +68,9 @@
         </div>
         <h3>View</h3>
         <div class="views">
-            <a href="#">Month</a>
-            <a href="#">Week</a>
-            <a href="#">Agenda</a>
+            <a href="{{ url_for('calendar', view='month', year=year, month=month) }}">Month</a>
+            <a href="{{ url_for('calendar', view='week', year=year, month=month) }}">Week</a>
+            <a href="{{ url_for('calendar', view='agenda', year=year, month=month) }}">Agenda</a>
         </div>
     </div>
     <div class="main">
@@ -86,28 +82,67 @@
                 <a href="{{ url_for('calendar', year=year if month < 12 else year+1, month=month+1 if month < 12 else 1) }}" style="margin-left:10px; color:#0d6efd; text-decoration:none;">Next →</a>
             </div>
         </div>
-        <table class="calendar">
-            <tr>
-                <th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th>
-            </tr>
-            {% for week in calendar_weeks %}
-            <tr>
-                {% for day in week %}
-                <td>
-                    {% if day %}
-                    <div class="day-num">{{ day }}</div>
-                    {% set day_str = '%02d'|format(day) %}
-                    {% for job in jobs %}
-                        {% if job.scheduled_date and job.scheduled_date[-2:] == day_str %}
-                        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar {{ job.status }}">{{ job.address[:18] }} - {{ job.status|title }}</a>
-                        {% endif %}
-                    {% endfor %}
-                    {% endif %}
-                </td>
+        {% if view == 'agenda' %}
+            <div style="background:#fff; padding:12px; border-radius:8px;">
+                <h3>Agenda</h3>
+                {% for job in jobs if job.scheduled_date %}
+                    <div style="padding:8px 0; border-bottom:1px solid #eee;">
+                        <strong>{{ job.scheduled_date }}</strong> — 
+                        <a href="{{ url_for('job_detail', job_id=job.id) }}" style="color:#0d6efd; text-decoration:none;">{{ job.address }}</a>
+                        <span class="job-bar {{ job.status }}" style="display:inline-block; margin-left:8px;">{{ job.status|title }}</span>
+                    </div>
+                {% else %}
+                    <p>No jobs scheduled this month.</p>
                 {% endfor %}
-            </tr>
-            {% endfor %}
-        </table>
+            </div>
+        {% elif view == 'week' %}
+            <p style="color:#666;">Week view coming next. Showing month for now.</p>
+            <table class="calendar">
+                <tr>
+                    <th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th>
+                </tr>
+                {% for week in calendar_weeks %}
+                <tr>
+                    {% for day in week %}
+                    <td>
+                        {% if day %}
+                        <div class="day-num">{{ day }}</div>
+                        {% set day_str = '%02d'|format(day) %}
+                        {% for job in jobs %}
+                            {% if job.scheduled_date and job.scheduled_date[-2:] == day_str %}
+                            <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar {{ job.status }}">{{ job.address[:18] }} - {{ job.status|title }}</a>
+                            {% endif %}
+                        {% endfor %}
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </table>
+        {% else %}
+            <table class="calendar">
+                <tr>
+                    <th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th>
+                </tr>
+                {% for week in calendar_weeks %}
+                <tr>
+                    {% for day in week %}
+                    <td>
+                        {% if day %}
+                        <div class="day-num">{{ day }}</div>
+                        {% set day_str = '%02d'|format(day) %}
+                        {% for job in jobs %}
+                            {% if job.scheduled_date and job.scheduled_date[-2:] == day_str %}
+                            <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar {{ job.status }}">{{ job.address[:18] }} - {{ job.status|title }}</a>
+                            {% endif %}
+                        {% endfor %}
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </table>
+        {% endif %}
         <p style="margin-top:20px; color:#666; font-size:0.9rem;">Tap a job to open details. Use the menu in the top right for other pages. Completed jobs move off the calendar.</p>
     </div>
 </body>
