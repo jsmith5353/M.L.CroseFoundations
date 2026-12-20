@@ -394,7 +394,11 @@ def calendar():
             WHERE ja.user_id = ? AND j.status NOT IN ('complete', 'upcoming')
         """, (session['user_id'],)).fetchall()
     conn.close()
-    jobs_data = [dict(j) for j in jobs_list]
+    jobs_data = []
+    for j in jobs_list:
+        jd = dict(j)
+        jd['scheduled_date'] = jd.get('scheduled_date') or ''
+        jobs_data.append(jd)
     # Build calendar weeks for the requested month
     import calendar as cal
     cal.setfirstweekday(6)  # Sunday start
