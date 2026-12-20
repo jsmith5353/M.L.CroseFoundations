@@ -25,6 +25,7 @@
         </div>
         <div>
             <span style="margin-right: 10px;">{{ session.username }} ({{ session.role }})</span>
+            <a href="{{ url_for('calendar') }}">Calendar</a>
             <a href="{{ url_for('panels') }}">Panels</a>
             {% if session.role == 'admin' %}
                 <a href="{{ url_for('jobs') }}">Jobs</a>
@@ -55,6 +56,17 @@
                 <div class="job-card">
                     <h3 style="margin: 0 0 6px 0;">{{ job.address }}</h3>
                     <p style="margin: 0; color: #666;">Customer: {{ job.customer or 'N/A' }} | Status: {{ job.status }}</p>
+                    {% if completed and job.status_history %}
+                        {% set history = job.status_history|fromjson %}
+                        {% if history %}
+                            <p style="margin: 4px 0; font-size: 0.85rem; color: #555;">
+                                {% if history.digging %}Digging: {{ history.digging }} | {% endif %}
+                                {% if history.footings %}Footings: {{ history.footings }} | {% endif %}
+                                {% if history.walls %}Walls: {{ history.walls }} | {% endif %}
+                                {% if history.complete %}Complete: {{ history.complete }}{% endif %}
+                            </p>
+                        {% endif %}
+                    {% endif %}
                     {% if job.assigned %}
                         <p style="margin: 4px 0; font-size: 0.9rem; color: #444;">Assigned: {{ job.assigned|join(', ') }}</p>
                     {% endif %}
