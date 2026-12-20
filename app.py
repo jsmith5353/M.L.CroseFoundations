@@ -218,12 +218,6 @@ def login_required(f):
         return f(*args, **kwargs)
     return decorated
 
-@app.route('/')
-def index():
-    if 'user_id' not in session:
-        return redirect(url_for('login'))
-    return redirect(url_for('jobs'))
-
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
@@ -241,7 +235,7 @@ def login():
             except:
                 session['permissions'] = {}
             flash('Logged in successfully!', 'success')
-            return redirect(url_for('jobs'))
+            return redirect(url_for('calendar'))
         else:
             flash('Invalid username or password', 'danger')
     return render_template('login.html')
