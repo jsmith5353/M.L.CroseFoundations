@@ -81,10 +81,28 @@
 
         {% if session.role == 'admin' %}
             <form method="POST" action="{{ url_for('schedule_job', job_id=job.id) }}" style="margin-bottom: 16px;">
-                <label>Schedule on Calendar:</label>
-                <input type="date" name="date" value="{{ job.scheduled_date or '' }}">
-                <button type="submit" class="btn">Move to Date</button>
+                <label>Add to Calendar:</label>
+                <input type="date" name="date" required>
+                <select name="status">
+                    <option value="digging">Digging</option>
+                    <option value="footings">Footings</option>
+                    <option value="walls">Walls</option>
+                </select>
+                <button type="submit" class="btn">Add Day</button>
             </form>
+            {% if job.schedule %}
+                <div class="card">
+                    <h4>Scheduled Days</h4>
+                    {% for s in job.schedule %}
+                        <div style="margin: 6px 0;">
+                            {{ s.schedule_date }} — {{ s.status|title }}
+                            <form method="POST" action="{{ url_for('remove_schedule', job_id=job.id, sched_id=s.id) }}" style="display:inline;">
+                                <button type="submit" class="btn" style="background:#dc3545; padding:4px 8px; font-size:0.8rem;">Remove</button>
+                            </form>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
         {% endif %}
 
         {% if session.role == 'admin' %}
