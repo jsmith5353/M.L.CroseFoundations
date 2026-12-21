@@ -398,8 +398,11 @@ def calendar():
     jobs_data = []
     for j in jobs_list:
         jd = dict(j)
-        jd['scheduled_date'] = jd.get('scheduled_date') or ''
+        # Get all schedule entries for this job
+        sched = conn.execute("SELECT schedule_date, status FROM job_schedule WHERE job_id = ?", (jd['id'],)).fetchall()
+        jd['schedule'] = [dict(s) for s in sched]
         jobs_data.append(jd)
+    conn.close()
     # Build calendar weeks for the requested month
     import calendar as cal
     cal.setfirstweekday(6)  # Sunday start
@@ -434,12 +437,32 @@ def schedule_job(job_id):
         flash('Admin only', 'warning')
         return redirect(url_for('calendar'))
     date = request.form.get('date', '').strip()
+    status = request.form.get('status', 'digging').strip()
+    if date and status in ['digging', 'footings', 'walls']:
+        conn = get_db()
+        # Avoid duplicates
+        existing = conn.execute("SELECT id FROM job_schedule WHERE job_id = ? AND schedule_date = ? AND status = ?", 
+                                 (job_id, date, status)).fetchone()
+        if not existing:
+            conn.execute("INSERT INTO job_schedule (job_id, schedule_date, status) VALUES (?, ?, ?)", 
+                         (job_id, date, status))
+            conn.commit()
+        conn.close()
+        flash('Added to calendar', 'success')
+    return redirect(url_for('job_detail', job_id=job_id))
+
+@app.route('/job/<int:job_id>/schedule/remove/<int:sched_id>', methods=['POST'])
+@login_required
+def remove_schedule(job_id, sched_id):
+    if session.get('role') != 'admin':
+        flash('Admin only', 'warning')
+        return redirect(url_for('job_detail', job_id=job_id))
     conn = get_db()
-    conn.execute("UPDATE jobs SET scheduled_date = ? WHERE id = ?", (date, job_id))
+    conn.execute("DELETE FROM job_schedule WHERE id = ? AND job_id = ?", (sched_id, job_id))
     conn.commit()
     conn.close()
-    flash('Job moved on calendar', 'success')
-    return redirect(url_for('calendar'))
+    flash('Removed from calendar', 'success')
+    return redirect(url_for('job_detail', job_id=job_id))
 
 @app.route('/job/new', methods=['GET', 'POST'])
 @login_required
@@ -620,6 +643,8 @@ def job_detail(job_id):
         return redirect(url_for('jobs'))
     job = dict(job)
     job['map_link'] = job.get('map_link') or ''
+    schedule = conn.execute("SELECT * FROM job_schedule WHERE job_id = ? ORDER BY schedule_date", (job_id,)).fetchall()
+    job['schedule'] = [dict(s) for s in schedule]
     files = conn.execute("SELECT * FROM files WHERE job_id = ? ORDER BY upload_date DESC", (job_id,)).fetchall()
     notes = conn.execute("SELECT * FROM notes WHERE job_id = ? ORDER BY created_date DESC", (job_id,)).fetchall()
     panels = conn.execute("SELECT * FROM panels WHERE job_id = ? OR status = 'available'", (job_id,)).fetchall()
