@@ -1,124 +1,63 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Calendar - M.L. Crose Foundations</title>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #4a4a4a; color: #fff; }
-        .topbar { background: #222; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 200; }
-        .topbar img { height: 36px; vertical-align: middle; margin-right: 8px; }
-        .dropdown { position: relative; display: inline-block; }
-        .dropdown-btn { background: #444; color: #fff; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: 0.9rem; }
-        .dropdown-content { display: none; position: absolute; right: 0; top: 100%; background: #333; min-width: 180px; box-shadow: 0 4px 8px rgba(0,0,0,0.3); border-radius: 6px; z-index: 300; }
-        .dropdown-content a { color: #fff; padding: 10px 16px; text-decoration: none; display: block; }
-        .dropdown-content a:hover { background: #555; }
-        .dropdown:hover .dropdown-content, .dropdown:focus-within .dropdown-content { display: block; }
-        .sidebar { background: #5a5a5a; width: 100%; padding: 12px; display: flex; flex-wrap: wrap; gap: 8px; position: sticky; top: 56px; z-index: 100; }
-        .sidebar h3 { width: 100%; margin: 8px 0 4px 0; font-size: 0.9rem; }
-        .filters, .views { display: flex; flex-wrap: wrap; gap: 6px; }
-        .filters a, .views a { color: #fff; text-decoration: none; padding: 6px 12px; background: #444; border-radius: 20px; font-size: 0.85rem; }
-        .main { padding: 12px; background: #fff; color: #222; min-height: 100vh; }
-        .calendar { width: 100%; border-collapse: collapse; font-size: 0.7rem; }
-        .calendar th, .calendar td { border: 1px solid #ddd; padding: 3px; text-align: left; min-height: 60px; height: auto; vertical-align: top; }
-        .calendar th { background: #f5f5f5; text-align: center; font-size: 0.65rem; }
-        .job-bar { font-size: 0.6rem; padding: 2px 3px; margin: 1px 0; border-radius: 2px; color: white; display: block; text-decoration: none; white-space: normal; word-break: break-word; line-height: 1.2; }
-        .upcoming { background: #aaa; }
-        .digging { background: #0d6efd; }
-        .footings { background: #198754; }
-        .walls { background: #6f42c1; }
-        .day-num { font-weight: bold; margin-bottom: 2px; font-size: 0.75rem; }
-        @media (min-width: 900px) {
-            .sidebar { width: 200px; position: fixed; top: 56px; bottom: 0; left: 0; flex-direction: column; }
-            .main { margin-left: 200px; padding: 20px; }
-            .calendar { font-size: 0.85rem; }
-            .calendar td { height: 100px; padding: 6px; }
-            .job-bar { font-size: 0.7rem; white-space: nowrap; }
-        }
-    </style>
-</head>
-<body>
-    <div class="topbar">
-        <div>
-            <img src="{{ url_for('static', filename='logo.jpg') }}" alt="Logo">
-            <strong>M.L. Crose Foundations</strong>
-        </div>
-        <div class="dropdown">
-            <button class="dropdown-btn">{{ session.username }} ▾</button>
-            <div class="dropdown-content">
-                <a href="{{ url_for('calendar') }}">Calendar</a>
-                <a href="{{ url_for('panels') }}">Panels</a>
-                {% if session.role == 'admin' %}
-                    <a href="{{ url_for('jobs') }}">Jobs</a>
-                    <a href="{{ url_for('upcoming_jobs') }}">Upcoming</a>
-                    <a href="{{ url_for('completed_jobs') }}">Completed</a>
-                    <a href="{{ url_for('manage_users') }}">Users</a>
-                    <a href="{{ url_for('settings') }}">Settings</a>
-                    <a href="{{ url_for('new_job') }}">+ New Job</a>
-                {% endif %}
-                <a href="{{ url_for('change_password') }}">Change Password</a>
-                <a href="/logout">Logout</a>
-            </div>
-        </div>
-    </div>
-    <div class="sidebar">
-        <h3>Filters</h3>
-        <div class="filters">
-            <a href="{{ url_for('calendar') }}">All</a>
-            <a href="{{ url_for('calendar', status='upcoming') }}">Upcoming</a>
-            <a href="{{ url_for('calendar', status='digging') }}">Digging</a>
-            <a href="{{ url_for('calendar', status='footings') }}">Footings</a>
-            <a href="{{ url_for('calendar', status='walls') }}">Walls</a>
-        </div>
-        <h3>View</h3>
-        <div class="views">
-            <a href="{{ url_for('calendar', view='month', year=year, month=month) }}">Month</a>
-            <a href="{{ url_for('calendar', view='week', year=year, month=month) }}">Week</a>
-            <a href="{{ url_for('calendar', view='agenda', year=year, month=month) }}">Agenda</a>
-        </div>
-    </div>
-    <div class="main">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-            <h2 style="margin:0;">{{ month_name }}</h2>
-            <div>
-                <a href="{{ url_for('calendar', year=year if month > 1 else year-1, month=month-1 if month > 1 else 12) }}" style="margin-right:10px; color:#0d6efd; text-decoration:none;">← Prev</a>
-                <a href="{{ url_for('calendar') }}" class="today-btn">Today</a>
-                <a href="{{ url_for('calendar', year=year if month < 12 else year+1, month=month+1 if month < 12 else 1) }}" style="margin-left:10px; color:#0d6efd; text-decoration:none;">Next →</a>
-            </div>
-        </div>
-        <table class="calendar">
-            <tr>
-                <th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th>
-            </tr>
-            {% for week in calendar_weeks %}
-            <tr>
-                {% for day in week %}
-                <td>
-                    {% if day %}
-                    <div class="day-num">{{ day }}</div>
-                    {% set day_str = '%02d'|format(day) %}
-                    {% for job in jobs %}
-                        {% for s in job.schedule %}
-                            {% if s.schedule_date and (s.schedule_date.endswith(day_str) or s.schedule_date[-2:] == day_str) %}
-                                {% if s.status == 'digging' %}
-                                <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar digging">{{ job.address[:16] }}</a>
-                                {% elif s.status == 'footings' %}
-                                <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar footings">{{ job.address[:16] }}</a>
-                                {% elif s.status == 'walls' %}
-                                <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar walls">{{ job.address[:16] }}</a>
-                                {% else %}
-                                <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar {{ s.status }}">{{ job.address[:16] }}</a>
-                                {% endif %}
-                            {% endif %}
-                        {% endfor %}
-                    {% endfor %}
-                    {% endif %}
-                </td>
-                {% endfor %}
-            </tr>
-            {% endfor %}
-        </table>
-        <p style="margin-top:20px; color:#666; font-size:0.9rem;">Tap a job to open details. Digging shows first, then Footings, then Walls.</p>
-    </div>
-</body>
-</html>
+
+{{ session.username }} ▾
+Filters
+All
+Upcoming
+Digging
+Footings
+Walls
+View
+Month
+Week
+Agenda
+{{ month_name }}
+← Prev Today Next →
+{% if view == 'agenda' %}
+Agenda
+{% for job in jobs if job.scheduled_date %}
+{{ job.scheduled_date }} — {{ job.address }} {{ job.status|title }}
+{% else %}
+No jobs scheduled this month.
+{% endfor %}
+{% elif view == 'week' %}
+Week view coming next. Showing month for now.
+{% for week in calendar_weeks %} {% for day in week %} {% endfor %} {% endfor %}
+Sun
+Mon
+Tue
+Wed
+Thu
+Fri
+Sat
+{% if day %}
+{{ day }}
+{% set day_str = '%02d'|format(day) %} {% set ns = namespace(digs=[], foots=[], walls=[], others=[]) %} {% for job in jobs %} {% for s in job.schedule %} {% if s.schedule_date and (s.schedule_date.endswith(day_str) or s.schedule_date[-2:] == day_str) %} {% if s.status == 'digging' %} {% set ns.digs = ns.digs + [job] %} {% elif s.status == 'footings' %} {% set ns.foots = ns.foots + [job] %} {% elif s.status == 'walls' %} {% set ns.walls = ns.walls + [job] %} {% else %} {% set ns.others = ns.others + [job] %} {% endif %} {% endif %} {% endfor %} {% endfor %} {% for job in ns.digs %}
+{{ job.address[:16] }}
+{% endfor %} {% for job in ns.foots %}
+{{ job.address[:16] }}
+{% endfor %} {% for job in ns.walls %}
+{{ job.address[:16] }}
+{% endfor %} {% for job in ns.others %}
+{{ job.address[:16] }}
+{% endfor %} {% endif %}
+{% else %} {% for week in calendar_weeks %} {% for day in week %} {% endfor %} {% endfor %}
+Sun
+Mon
+Tue
+Wed
+Thu
+Fri
+Sat
+{% if day %}
+{{ day }}
+{% set day_str = '%02d'|format(day) %} {% set ns = namespace(digs=[], foots=[], walls=[], others=[]) %} {% for job in jobs %} {% for s in job.schedule %} {% if s.schedule_date and (s.schedule_date.endswith(day_str) or s.schedule_date[-2:] == day_str) %} {% if s.status == 'digging' %} {% set ns.digs = ns.digs + [job] %} {% elif s.status == 'footings' %} {% set ns.foots = ns.foots + [job] %} {% elif s.status == 'walls' %} {% set ns.walls = ns.walls + [job] %} {% else %} {% set ns.others = ns.others + [job] %} {% endif %} {% endif %} {% endfor %} {% endfor %} {% for job in ns.digs %}
+{{ job.address[:16] }}
+{% endfor %} {% for job in ns.foots %}
+{{ job.address[:16] }}
+{% endfor %} {% for job in ns.walls %}
+{{ job.address[:16] }}
+{% endfor %} {% for job in ns.others %}
+{{ job.address[:16] }}
+{% endfor %} {% endif %}
+{% endif %}
+Tap a job to open details. Use the menu in the top right for other pages. Completed jobs move off the calendar.
