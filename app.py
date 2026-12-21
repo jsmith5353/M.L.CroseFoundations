@@ -410,6 +410,8 @@ def calendar():
             jd['schedule'] = []
         jobs_data.append(jd)
     conn.close()
+    # Sort order for display
+    status_order = {'digging': 1, 'footings': 2, 'walls': 3}
     # Build calendar weeks for the requested month
     import calendar as cal
     cal.setfirstweekday(6)  # Sunday start
