@@ -97,10 +97,23 @@
                     {% if day %}
                     <div class="day-num">{{ day }}</div>
                     {% set day_str = '%02d'|format(day) %}
+                    {% set ns = namespace(day_jobs=[]) %}
                     {% for job in jobs %}
                         {% if job.scheduled_date and (job.scheduled_date.endswith('-' ~ day_str) or job.scheduled_date[-2:] == day_str) %}
-                        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar {{ job.status }}">{{ job.address[:16] }}</a>
+                            {% set ns.day_jobs = ns.day_jobs + [job] %}
                         {% endif %}
+                    {% endfor %}
+                    {% for job in ns.day_jobs if job.status == 'digging' %}
+                    <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar digging">{{ job.address[:16] }}</a>
+                    {% endfor %}
+                    {% for job in ns.day_jobs if job.status == 'footings' %}
+                    <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar footings">{{ job.address[:16] }}</a>
+                    {% endfor %}
+                    {% for job in ns.day_jobs if job.status == 'walls' %}
+                    <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar walls">{{ job.address[:16] }}</a>
+                    {% endfor %}
+                    {% for job in ns.day_jobs if job.status not in ['digging', 'footings', 'walls'] %}
+                    <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar {{ job.status }}">{{ job.address[:16] }}</a>
                     {% endfor %}
                     {% endif %}
                 </td>
@@ -108,7 +121,7 @@
             </tr>
             {% endfor %}
         </table>
-        <p style="margin-top:20px; color:#666; font-size:0.9rem;">Tap a job to open details. Use the menu in the top right for other pages. Completed jobs move off the calendar.</p>
+        <p style="margin-top:20px; color:#666; font-size:0.9rem;">Tap a job to open details. Digging shows first, then Footings, then Walls. Completed jobs move off the calendar.</p>
     </div>
 </body>
 </html>
