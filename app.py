@@ -394,7 +394,6 @@ def calendar():
             JOIN job_assignments ja ON j.id = ja.job_id
             WHERE ja.user_id = ? AND j.status NOT IN ('complete', 'upcoming')
         """, (session['user_id'],)).fetchall()
-    conn.close()
     jobs_data = []
     for j in jobs_list:
         jd = dict(j)
