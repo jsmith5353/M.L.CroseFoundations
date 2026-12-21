@@ -155,9 +155,15 @@ def init_db():
         ]
         c.executemany("INSERT INTO settings (category, value) VALUES (?, ?)", defaults)
     
-    # Ensure map_link and calendar columns exist
+    # Ensure job_schedule table exists (for multi-day)
     try:
-        conn.execute("ALTER TABLE jobs ADD COLUMN map_link TEXT")
+        conn.execute('''CREATE TABLE IF NOT EXISTS job_schedule (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_id INTEGER,
+            schedule_date TEXT NOT NULL,
+            status TEXT NOT NULL,
+            FOREIGN KEY (job_id) REFERENCES jobs(id)
+        )''')
     except:
         pass
     try:
@@ -397,9 +403,11 @@ def calendar():
     jobs_data = []
     for j in jobs_list:
         jd = dict(j)
-        # Get all schedule entries for this job
-        sched = conn.execute("SELECT schedule_date, status FROM job_schedule WHERE job_id = ?", (jd['id'],)).fetchall()
-        jd['schedule'] = [dict(s) for s in sched]
+        try:
+            sched = conn.execute("SELECT schedule_date, status FROM job_schedule WHERE job_id = ?", (jd['id'],)).fetchall()
+            jd['schedule'] = [dict(s) for s in sched]
+        except:
+            jd['schedule'] = []
         jobs_data.append(jd)
     conn.close()
     # Build calendar weeks for the requested month
