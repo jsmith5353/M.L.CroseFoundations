@@ -23,6 +23,10 @@
         .calendar th, .calendar td { border: 1px solid #ddd; padding: 3px; text-align: left; min-height: 60px; height: auto; vertical-align: top; }
         .calendar th { background: #f5f5f5; text-align: center; font-size: 0.65rem; }
         .job-bar { font-size: 0.6rem; padding: 2px 3px; margin: 1px 0; border-radius: 2px; color: white; display: block; text-decoration: none; white-space: normal; word-break: break-word; line-height: 1.2; }
+        .upcoming { background: #aaa; }
+        .digging { background: #0d6efd; }
+        .footings { background: #198754; }
+        .walls { background: #6f42c1; }
         .day-num { font-weight: bold; margin-bottom: 2px; font-size: 0.75rem; }
         @media (min-width: 900px) {
             .sidebar { width: 200px; position: fixed; top: 56px; bottom: 0; left: 0; flex-direction: column; }
@@ -82,92 +86,39 @@
                 <a href="{{ url_for('calendar', year=year if month < 12 else year+1, month=month+1 if month < 12 else 1) }}" style="margin-left:10px; color:#0d6efd; text-decoration:none;">Next →</a>
             </div>
         </div>
-        {% if view == 'agenda' %}
-            <div style="background:#fff; padding:12px; border-radius:8px;">
-                <h3>Agenda</h3>
-                {% for job in jobs if job.scheduled_date %}
-                    <div style="padding:8px 0; border-bottom:1px solid #eee;">
-                        <strong>{{ job.scheduled_date }}</strong> — 
-                        <a href="{{ url_for('job_detail', job_id=job.id) }}" style="color:#0d6efd; text-decoration:none;">{{ job.address }}</a>
-                        <span class="job-bar {{ job.status }}" style="display:inline-block; margin-left:8px;">{{ job.status|title }}</span>
-                    </div>
-                {% else %}
-                    <p>No jobs scheduled this month.</p>
-                {% endfor %}
-            </div>
-        {% elif view == 'week' %}
-            <p style="color:#666;">Week view coming next. Showing month for now.</p>
-            <table class="calendar">
-                <tr>
-                    <th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th>
-                </tr>
-                {% for week in calendar_weeks %}
-                <tr>
-                    {% for day in week %}
-                    <td>
-                        {% if day %}
-                        <div class="day-num">{{ day }}</div>
-                        {% set day_str = '%02d'|format(day) %}
-                        {% set ns = namespace(day_jobs=[]) %}
-                        {% for job in jobs %}
-                            {% for s in job.schedule %}
-                                {% if s.schedule_date and (s.schedule_date.endswith('-' ~ day_str) or s.schedule_date[-2:] == day_str) %}
-                                    {% set ns.day_jobs = ns.day_jobs + [{'id': job.id, 'address': job.address, 'status': s.status}] %}
+        <table class="calendar">
+            <tr>
+                <th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th>
+            </tr>
+            {% for week in calendar_weeks %}
+            <tr>
+                {% for day in week %}
+                <td>
+                    {% if day %}
+                    <div class="day-num">{{ day }}</div>
+                    {% set day_str = '%02d'|format(day) %}
+                    {% for job in jobs %}
+                        {% for s in job.schedule %}
+                            {% if s.schedule_date and (s.schedule_date.endswith(day_str) or s.schedule_date[-2:] == day_str) %}
+                                {% if s.status == 'digging' %}
+                                <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar digging">{{ job.address[:16] }}</a>
+                                {% elif s.status == 'footings' %}
+                                <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar footings">{{ job.address[:16] }}</a>
+                                {% elif s.status == 'walls' %}
+                                <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar walls">{{ job.address[:16] }}</a>
+                                {% else %}
+                                <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar {{ s.status }}">{{ job.address[:16] }}</a>
                                 {% endif %}
-                            {% endfor %}
+                            {% endif %}
                         {% endfor %}
-                        {% for job in ns.day_jobs if job.status == 'digging' %}
-                        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar digging">{{ job.address[:16] }}</a>
-                        {% endfor %}
-                        {% for job in ns.day_jobs if job.status == 'footings' %}
-                        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar footings">{{ job.address[:16] }}</a>
-                        {% endfor %}
-                        {% for job in ns.day_jobs if job.status == 'walls' %}
-                        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar walls">{{ job.address[:16] }}</a>
-                        {% endfor %}
-                        {% endif %}
-                    </td>
                     {% endfor %}
-                </tr>
+                    {% endif %}
+                </td>
                 {% endfor %}
-            </table>
-        {% else %}
-            <table class="calendar">
-                <tr>
-                    <th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th>
-                </tr>
-                {% for week in calendar_weeks %}
-                <tr>
-                    {% for day in week %}
-                    <td>
-                        {% if day %}
-                        <div class="day-num">{{ day }}</div>
-                        {% set day_str = '%02d'|format(day) %}
-                        {% set ns = namespace(day_jobs=[]) %}
-                        {% for job in jobs %}
-                            {% for s in job.schedule %}
-                                {% if s.schedule_date and (s.schedule_date.endswith('-' ~ day_str) or s.schedule_date[-2:] == day_str) %}
-                                    {% set ns.day_jobs = ns.day_jobs + [{'id': job.id, 'address': job.address, 'status': s.status}] %}
-                                {% endif %}
-                            {% endfor %}
-                        {% endfor %}
-                        {% for job in ns.day_jobs if job.status == 'digging' %}
-                        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar digging">{{ job.address[:16] }}</a>
-                        {% endfor %}
-                        {% for job in ns.day_jobs if job.status == 'footings' %}
-                        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar footings">{{ job.address[:16] }}</a>
-                        {% endfor %}
-                        {% for job in ns.day_jobs if job.status == 'walls' %}
-                        <a href="{{ url_for('job_detail', job_id=job.id) }}" class="job-bar walls">{{ job.address[:16] }}</a>
-                        {% endfor %}
-                        {% endif %}
-                    </td>
-                    {% endfor %}
-                </tr>
-                {% endfor %}
-            </table>
-        {% endif %}
-        <p style="margin-top:20px; color:#666; font-size:0.9rem;">Tap a job to open details. Use the menu in the top right for other pages. Completed jobs move off the calendar.</p>
+            </tr>
+            {% endfor %}
+        </table>
+        <p style="margin-top:20px; color:#666; font-size:0.9rem;">Tap a job to open details. Digging shows first, then Footings, then Walls.</p>
     </div>
 </body>
 </html>
