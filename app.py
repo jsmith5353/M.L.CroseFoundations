@@ -352,8 +352,9 @@ def completed_jobs():
 @app.route('/jobs/upcoming')
 @login_required
 def upcoming_jobs():
-    if session.get('role') != 'admin':
-        return redirect(url_for('jobs'))
+    if session.get('role') != 'admin' and not has_permission('create_jobs'):
+        flash('You do not have permission to view upcoming jobs', 'warning')
+        return redirect(url_for('calendar'))
     conn = get_db()
     jobs_list = conn.execute("SELECT * FROM jobs WHERE status IN ('upcoming', 'active') ORDER BY created_date DESC").fetchall()
     conn.close()
@@ -491,9 +492,9 @@ def remove_schedule(job_id, sched_id):
 @app.route('/job/new', methods=['GET', 'POST'])
 @login_required
 def new_job():
-    if session.get('role') != 'admin':
-        flash('Only admin can create jobs', 'warning')
-        return redirect(url_for('jobs'))
+    if session.get('role') != 'admin' and not has_permission('create_jobs'):
+        flash('You do not have permission to create jobs', 'warning')
+        return redirect(url_for('calendar'))
     if request.method == 'POST':
         address = request.form['address']
         customer = request.form.get('customer', '')
