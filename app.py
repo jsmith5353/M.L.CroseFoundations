@@ -356,17 +356,32 @@ def upcoming_jobs():
         flash('You do not have permission to view upcoming jobs', 'warning')
         return redirect(url_for('calendar'))
     conn = get_db()
+    # Ensure created_by column exists
+    try:
+        conn.execute("ALTER TABLE jobs ADD COLUMN created_by TEXT")
+        conn.commit()
+    except:
+        pass
     if session.get('role') == 'admin':
         jobs_list = conn.execute("SELECT * FROM jobs WHERE status IN ('upcoming', 'active') ORDER BY created_date DESC").fetchall()
     else:
         # Non-admins see jobs assigned to them OR created by them
-        jobs_list = conn.execute("""
-            SELECT DISTINCT j.* FROM jobs j
-            LEFT JOIN job_assignments ja ON j.id = ja.job_id
-            WHERE j.status IN ('upcoming', 'active')
-              AND (ja.user_id = ? OR j.created_by = ?)
-            ORDER BY j.created_date DESC
-        """, (session['user_id'], session.get('username', ''))).fetchall()
+        try:
+            jobs_list = conn.execute("""
+                SELECT DISTINCT j.* FROM jobs j
+                LEFT JOIN job_assignments ja ON j.id = ja.job_id
+                WHERE j.status IN ('upcoming', 'active')
+                  AND (ja.user_id = ? OR j.created_by = ?)
+                ORDER BY j.created_date DESC
+            """, (session['user_id'], session.get('username', ''))).fetchall()
+        except:
+            # Fallback if created_by still missing
+            jobs_list = conn.execute("""
+                SELECT j.* FROM jobs j
+                JOIN job_assignments ja ON j.id = ja.job_id
+                WHERE ja.user_id = ? AND j.status IN ('upcoming', 'active')
+                ORDER BY j.created_date DESC
+            """, (session['user_id'],)).fetchall()
     conn.close()
     enriched = []
     for job in jobs_list:
