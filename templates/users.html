@@ -29,12 +29,12 @@
                 <td class="perms">
                     {% if u.role != 'admin' %}
                     <form method="POST" action="{{ url_for('update_permissions', user_id=u.id) }}">
-                        <label><input type="checkbox" name="create_jobs" {% if p.create_jobs %}checked{% endif %}> Create Jobs</label>
-                        <label><input type="checkbox" name="assign_jobs" {% if p.assign_jobs %}checked{% endif %}> Assign Jobs</label>
-                        <label><input type="checkbox" name="upload_files" {% if p.upload_files %}checked{% endif %}> Upload Files</label>
-                        <label><input type="checkbox" name="edit_excavation" {% if p.edit_excavation %}checked{% endif %}> Edit Excavation</label>
-                        <label><input type="checkbox" name="view_all_jobs" {% if p.view_all_jobs %}checked{% endif %}> View All Jobs</label>
-                        <label><input type="checkbox" name="export" {% if p.export %}checked{% endif %}> Export</label>
+                        <label><input type="checkbox" name="create_jobs" value="on" {% if p.create_jobs %}checked{% endif %}> Create Jobs</label>
+                        <label><input type="checkbox" name="assign_jobs" value="on" {% if p.assign_jobs %}checked{% endif %}> Assign Jobs</label>
+                        <label><input type="checkbox" name="upload_files" value="on" {% if p.upload_files %}checked{% endif %}> Upload Files</label>
+                        <label><input type="checkbox" name="edit_excavation" value="on" {% if p.edit_excavation %}checked{% endif %}> Edit Excavation</label>
+                        <label><input type="checkbox" name="view_all_jobs" value="on" {% if p.view_all_jobs %}checked{% endif %}> View All Jobs</label>
+                        <label><input type="checkbox" name="export" value="on" {% if p.export %}checked{% endif %}> Export</label>
                         <button type="submit" class="btn" style="margin-top:6px;">Save Perms</button>
                     </form>
                     {% else %}
@@ -77,12 +77,12 @@
                 {% endfor %}
             </select>
             <div class="perms" style="margin: 10px 0;">
-                <label><input type="checkbox" name="create_jobs"> Create Jobs</label>
-                <label><input type="checkbox" name="assign_jobs"> Assign Jobs</label>
-                <label><input type="checkbox" name="upload_files" checked> Upload Files</label>
-                <label><input type="checkbox" name="edit_excavation"> Edit Excavation</label>
-                <label><input type="checkbox" name="view_all_jobs"> View All Jobs</label>
-                <label><input type="checkbox" name="export"> Export</label>
+                <label><input type="checkbox" name="create_jobs" value="on"> Create Jobs</label>
+                <label><input type="checkbox" name="assign_jobs" value="on"> Assign Jobs</label>
+                <label><input type="checkbox" name="upload_files" value="on" checked> Upload Files</label>
+                <label><input type="checkbox" name="edit_excavation" value="on"> Edit Excavation</label>
+                <label><input type="checkbox" name="view_all_jobs" value="on"> View All Jobs</label>
+                <label><input type="checkbox" name="export" value="on"> Export</label>
             </div>
             <button type="submit" class="btn">Add User</button>
         </form>
