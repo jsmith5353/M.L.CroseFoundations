@@ -25,7 +25,7 @@
     </div>
     <div class="container">
         <h2>Create New Job</h2>
-        <form method="POST">
+        <form method="POST" enctype="multipart/form-data">
             <div class="card">
                 <label>Address / Job Name *</label>
                 <input type="text" name="address" required>
@@ -46,12 +46,12 @@
                 </select>
 
                 <label>Assign to Users</label>
-                <select name="assign" multiple size="5">
-                    {% for u in users %}
-                    <option value="{{ u.id }}">{{ u.username }}</option>
-                    {% endfor %}
-                </select>
-                <small style="color:#666;">Hold Ctrl/Cmd to select multiple</small>
+                {% for u in users %}
+                <label style="display:block; margin:4px 0; font-weight:normal;">
+                    <input type="checkbox" name="assign" value="{{ u.id }}"> {{ u.username }}
+                </label>
+                {% endfor %}
+                <small style="color:#666;">Check the users you want assigned</small>
             </div>
 
             <div class="card">
@@ -67,6 +67,12 @@
                     </div>
                 </div>
                 <button type="button" class="add-btn" onclick="addRow()">+ Add Another Day</button>
+            </div>
+
+            <div class="card">
+                <h3>Upload Files / Photos (optional)</h3>
+                <input type="file" name="files" multiple accept="image/*,.pdf,.jpg,.png">
+                <small style="color:#666;">You can select multiple files</small>
             </div>
 
             <button type="submit" class="btn">Create Job</button>
