@@ -495,18 +495,35 @@ def new_job():
     if session.get('role') != 'admin' and not has_permission('create_jobs'):
         flash('You do not have permission to create jobs', 'warning')
         return redirect(url_for('calendar'))
+    conn = get_db()
+    users = conn.execute("SELECT id, username FROM users WHERE role != 'admin' ORDER BY username").fetchall()
+    conn.close()
     if request.method == 'POST':
         address = request.form['address']
         customer = request.form.get('customer', '')
         map_link = request.form.get('map_link', '').strip()
+        status = request.form.get('status', 'upcoming')
         conn = get_db()
-        conn.execute("INSERT INTO jobs (address, customer, created_date, map_link, status) VALUES (?, ?, ?, ?, ?)",
-                     (address, customer, datetime.now().strftime('%Y-%m-%d %H:%M'), map_link, 'upcoming'))
+        cursor = conn.execute("INSERT INTO jobs (address, customer, created_date, map_link, status) VALUES (?, ?, ?, ?, ?)",
+                               (address, customer, datetime.now().strftime('%Y-%m-%d %H:%M'), map_link, status))
+        job_id = cursor.lastrowid
+        # Assign users
+        for uid in request.form.getlist('assign'):
+            try:
+                conn.execute("INSERT INTO job_assignments (job_id, user_id) VALUES (?, ?)", (job_id, int(uid)))
+            except:
+                pass
+        # Schedule days
+        dates = request.form.getlist('schedule_date')
+        statuses = request.form.getlist('schedule_status')
+        for d, s in zip(dates, statuses):
+            if d and s in ['digging', 'footings', 'walls']:
+                conn.execute("INSERT INTO job_schedule (job_id, schedule_date, status) VALUES (?, ?, ?)", (job_id, d, s))
         conn.commit()
         conn.close()
         flash('Job created!', 'success')
-        return redirect(url_for('jobs'))
-    return render_template('new_job.html')
+        return redirect(url_for('job_detail', job_id=job_id))
+    return render_template('new_job.html', users=users)
 
 @app.route('/job/<int:job_id>/status', methods=['POST'])
 @login_required
