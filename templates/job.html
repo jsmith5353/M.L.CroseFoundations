@@ -60,6 +60,9 @@
 
         <h2>{{ job.address }}</h2>
         <p>Customer: {{ job.customer or 'N/A' }} | Status: <strong>{{ job.status }}</strong></p>
+        {% if job.created_by %}
+        <p>Created by: {{ job.created_by }}</p>
+        {% endif %}
 
         {% if job.map_link %}
             <a href="{{ job.map_link }}" target="_blank" class="btn" style="background:#198754;">Open in Maps</a>
