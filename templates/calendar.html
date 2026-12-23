@@ -47,8 +47,10 @@
             <button class="dropdown-btn">{{ session.username }} ▾</button>
             <div class="dropdown-content">
                 <a href="{{ url_for('calendar') }}">Calendar</a>
-                {% if session.role == 'admin' %}
+                {% if session.role == 'admin' or has_permission('create_jobs') %}
                     <a href="{{ url_for('new_job') }}">New Job</a>
+                {% endif %}
+                {% if session.role == 'admin' or has_permission('view_all_jobs') %}
                     <a href="{{ url_for('upcoming_jobs') }}">Upcoming</a>
                     <a href="{{ url_for('jobs') }}">Jobs</a>
                     <a href="{{ url_for('completed_jobs') }}">Completed</a>
