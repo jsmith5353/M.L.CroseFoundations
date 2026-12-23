@@ -388,27 +388,42 @@ def calendar():
     month = int(request.args.get('month', datetime.now().month))
     conn = get_db()
     if session.get('role') == 'admin':
-        query = "SELECT * FROM jobs WHERE status != 'complete'"
+        query = "SELECT * FROM jobs"
         params = []
         if status_filter:
-            query += " AND status = ?"
+            query += " WHERE status = ?"
             params.append(status_filter)
         jobs_list = conn.execute(query, params).fetchall()
     else:
         jobs_list = conn.execute("""
             SELECT j.* FROM jobs j
             JOIN job_assignments ja ON j.id = ja.job_id
-            WHERE ja.user_id = ? AND j.status NOT IN ('complete', 'upcoming')
+            WHERE ja.user_id = ? AND j.status != 'upcoming'
         """, (session['user_id'],)).fetchall()
     jobs_data = []
+    status_order = {'digging': 1, 'footings': 2, 'walls': 3, 'complete': 4}
     for j in jobs_list:
         jd = dict(j)
         try:
             sched = conn.execute("SELECT schedule_date, status FROM job_schedule WHERE job_id = ?", (jd['id'],)).fetchall()
-            jd['schedule'] = [dict(s) for s in sched]
+            jd['schedule'] = sorted([dict(s) for s in sched], key=lambda x: status_order.get(x['status'], 9))
         except:
             jd['schedule'] = []
         jobs_data.append(jd)
+    # Build a day-keyed structure for reliable sorting in the template
+    from collections import defaultdict
+    day_jobs = defaultdict(list)
+    for job in jobs_data:
+        for s in job.get('schedule', []):
+            if s.get('schedule_date'):
+                day_jobs[s['schedule_date']].append({
+                    'job': job,
+                    'status': s['status'],
+                    'ord': status_order.get(s['status'], 9)
+                })
+    # Pre-sort each day's jobs
+    for d in day_jobs:
+        day_jobs[d].sort(key=lambda x: x['ord'])
     conn.close()
     # Sort order for display
     status_order = {'digging': 1, 'footings': 2, 'walls': 3}
@@ -419,7 +434,7 @@ def calendar():
     calendar_weeks = month_cal
     month_name = datetime(year, month, 1).strftime('%B %Y')
     return render_template('calendar.html', jobs=jobs_data, calendar_weeks=calendar_weeks, 
-                           month_name=month_name, year=year, month=month, view=view)
+                           month_name=month_name, year=year, month=month, view=view, day_jobs=dict(day_jobs))
 
 @app.route('/calendar.ics')
 def calendar_feed():
@@ -777,16 +792,16 @@ def manage_users():
 def add_user():
     if session.get('role') != 'admin':
         return redirect(url_for('jobs'))
-    username = request.form['username'].strip()
-    password = request.form['password']
-    role = request.form['role']
+    username = request.form.get('username', '').strip()
+    password = request.form.get('password', '')
+    role = request.form.get('role', 'user')
     perms = {
-        'create_jobs': 'create_jobs' in request.form,
-        'assign_jobs': 'assign_jobs' in request.form,
-        'upload_files': 'upload_files' in request.form,
-        'edit_excavation': 'edit_excavation' in request.form,
-        'view_all_jobs': 'view_all_jobs' in request.form,
-        'export': 'export' in request.form,
+        'create_jobs': request.form.get('create_jobs') == 'on',
+        'assign_jobs': request.form.get('assign_jobs') == 'on',
+        'upload_files': request.form.get('upload_files') == 'on',
+        'edit_excavation': request.form.get('edit_excavation') == 'on',
+        'view_all_jobs': request.form.get('view_all_jobs') == 'on',
+        'export': request.form.get('export') == 'on',
     }
     if not username or not password:
         flash('Username and password required', 'warning')
@@ -796,7 +811,8 @@ def add_user():
         conn.execute("INSERT INTO users (username, password_hash, role, permissions) VALUES (?, ?, ?, ?)",
                      (username, generate_password_hash(password), role, json.dumps(perms)))
         conn.commit()
-        flash(f'User {username} added', 'success')
+        enabled = [k.replace('_', ' ').title() for k, v in perms.items() if v]
+        flash(f'User {username} added with: {", ".join(enabled) or "no extra permissions"}', 'success')
     except sqlite3.IntegrityError:
         flash('Username already exists', 'danger')
     conn.close()
@@ -841,18 +857,19 @@ def update_permissions(user_id):
     if session.get('role') != 'admin':
         return redirect(url_for('jobs'))
     perms = {
-        'create_jobs': 'create_jobs' in request.form,
-        'assign_jobs': 'assign_jobs' in request.form,
-        'upload_files': 'upload_files' in request.form,
-        'edit_excavation': 'edit_excavation' in request.form,
-        'view_all_jobs': 'view_all_jobs' in request.form,
-        'export': 'export' in request.form,
+        'create_jobs': request.form.get('create_jobs') == 'on',
+        'assign_jobs': request.form.get('assign_jobs') == 'on',
+        'upload_files': request.form.get('upload_files') == 'on',
+        'edit_excavation': request.form.get('edit_excavation') == 'on',
+        'view_all_jobs': request.form.get('view_all_jobs') == 'on',
+        'export': request.form.get('export') == 'on',
     }
     conn = get_db()
     conn.execute("UPDATE users SET permissions = ? WHERE id = ?", (json.dumps(perms), user_id))
     conn.commit()
     conn.close()
-    flash('Permissions updated', 'success')
+    enabled = [k.replace('_', ' ').title() for k, v in perms.items() if v]
+    flash(f'Permissions updated: {", ".join(enabled) or "none"}', 'success')
     return redirect(url_for('manage_users'))
 
 @app.route('/admin/users/change-role/<int:user_id>', methods=['POST'])
