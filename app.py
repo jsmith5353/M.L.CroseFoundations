@@ -417,10 +417,12 @@ def calendar():
     for job in jobs_data:
         for s in job.get('schedule', []):
             if s.get('schedule_date'):
+                # If the job itself is complete, force the display status to complete
+                display_status = 'complete' if job.get('status') == 'complete' else s['status']
                 day_jobs[s['schedule_date']].append({
                     'job': job,
-                    'status': s['status'],
-                    'ord': status_order.get(s['status'], 9)
+                    'status': display_status,
+                    'ord': status_order.get(display_status, 9)
                 })
     # Pre-sort each day's jobs
     for d in day_jobs:
@@ -519,6 +521,16 @@ def new_job():
         for d, s in zip(dates, statuses):
             if d and s in ['digging', 'footings', 'walls']:
                 conn.execute("INSERT INTO job_schedule (job_id, schedule_date, status) VALUES (?, ?, ?)", (job_id, d, s))
+        # File uploads
+        for f in request.files.getlist('files'):
+            if f and f.filename:
+                import os
+                from werkzeug.utils import secure_filename
+                stored = secure_filename(f.filename)
+                path = os.path.join(app.config['UPLOAD_FOLDER'], stored)
+                f.save(path)
+                conn.execute("INSERT INTO files (job_id, filename, stored_name, category, uploaded_by, upload_date) VALUES (?, ?, ?, ?, ?, ?)",
+                             (job_id, f.filename, stored, 'other', session.get('username', 'system'), datetime.now().strftime('%Y-%m-%d %H:%M')))
         conn.commit()
         conn.close()
         flash('Job created!', 'success')
