@@ -356,7 +356,17 @@ def upcoming_jobs():
         flash('You do not have permission to view upcoming jobs', 'warning')
         return redirect(url_for('calendar'))
     conn = get_db()
-    jobs_list = conn.execute("SELECT * FROM jobs WHERE status IN ('upcoming', 'active') ORDER BY created_date DESC").fetchall()
+    if session.get('role') == 'admin':
+        jobs_list = conn.execute("SELECT * FROM jobs WHERE status IN ('upcoming', 'active') ORDER BY created_date DESC").fetchall()
+    else:
+        # Non-admins see jobs assigned to them OR created by them
+        jobs_list = conn.execute("""
+            SELECT DISTINCT j.* FROM jobs j
+            LEFT JOIN job_assignments ja ON j.id = ja.job_id
+            WHERE j.status IN ('upcoming', 'active')
+              AND (ja.user_id = ? OR j.created_by = ?)
+            ORDER BY j.created_date DESC
+        """, (session['user_id'], session.get('username', ''))).fetchall()
     conn.close()
     enriched = []
     for job in jobs_list:
@@ -498,6 +508,12 @@ def new_job():
         flash('You do not have permission to create jobs', 'warning')
         return redirect(url_for('calendar'))
     conn = get_db()
+    # Ensure created_by column exists
+    try:
+        conn.execute("ALTER TABLE jobs ADD COLUMN created_by TEXT")
+        conn.commit()
+    except:
+        pass
     users = conn.execute("SELECT id, username FROM users WHERE role != 'admin' ORDER BY username").fetchall()
     conn.close()
     if request.method == 'POST':
@@ -506,8 +522,8 @@ def new_job():
         map_link = request.form.get('map_link', '').strip()
         status = request.form.get('status', 'upcoming')
         conn = get_db()
-        cursor = conn.execute("INSERT INTO jobs (address, customer, created_date, map_link, status) VALUES (?, ?, ?, ?, ?)",
-                               (address, customer, datetime.now().strftime('%Y-%m-%d %H:%M'), map_link, status))
+        cursor = conn.execute("INSERT INTO jobs (address, customer, created_date, map_link, status, created_by) VALUES (?, ?, ?, ?, ?, ?)",
+                               (address, customer, datetime.now().strftime('%Y-%m-%d %H:%M'), map_link, status, session.get('username', '')))
         job_id = cursor.lastrowid
         # Assign users
         for uid in request.form.getlist('assign'):
@@ -576,11 +592,17 @@ def update_map_link(job_id):
 @app.route('/job/<int:job_id>/edit', methods=['GET', 'POST'])
 @login_required
 def edit_job(job_id):
-    if session.get('role') != 'admin':
-        flash('Admin only', 'warning')
-        return redirect(url_for('job_detail', job_id=job_id))
     conn = get_db()
     job = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    if not job:
+        conn.close()
+        flash('Job not found', 'danger')
+        return redirect(url_for('calendar'))
+    # Allow admin or the creator
+    if session.get('role') != 'admin' and job['created_by'] != session.get('username'):
+        conn.close()
+        flash('You can only edit jobs you created', 'warning')
+        return redirect(url_for('job_detail', job_id=job_id))
     if not job:
         conn.close()
         flash('Job not found', 'danger')
