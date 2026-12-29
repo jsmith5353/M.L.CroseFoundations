@@ -853,6 +853,70 @@ def add_note(job_id):
     flash('Notes / takeoff saved!', 'success')
     return redirect(url_for('job_detail', job_id=job_id))
 
+@app.route('/note/<int:note_id>/delete', methods=['POST'])
+@login_required
+def delete_note(note_id):
+    conn = get_db()
+    note = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
+    if not note:
+        conn.close()
+        flash('Note not found', 'danger')
+        return redirect(url_for('calendar'))
+    # Allow admin, creator, or users with create_jobs
+    if session.get('role') != 'admin' and note['user_id'] != session.get('user_id') and not has_permission('create_jobs'):
+        conn.close()
+        flash('You cannot delete this note', 'warning')
+        return redirect(url_for('job_detail', job_id=note['job_id']))
+    job_id = note['job_id']
+    conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+    conn.commit()
+    conn.close()
+    flash('Note deleted', 'success')
+    return redirect(url_for('job_detail', job_id=job_id))
+
+@app.route('/note/<int:note_id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_note(note_id):
+    conn = get_db()
+    note = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
+    if not note:
+        conn.close()
+        flash('Note not found', 'danger')
+        return redirect(url_for('calendar'))
+    if session.get('role') != 'admin' and note['user_id'] != session.get('user_id') and not has_permission('create_jobs'):
+        conn.close()
+        flash('You cannot edit this note', 'warning')
+        return redirect(url_for('job_detail', job_id=note['job_id']))
+    if request.method == 'POST':
+        note_text = request.form.get('note_text', '')
+        heights = request.form.getlist('wall_height')
+        lfs = request.form.getlist('wall_lf')
+        walls = []
+        for h, lf in zip(heights, lfs):
+            if h and lf:
+                walls.append({'height': h, 'lf': lf})
+        takeoff = {
+            'footing_lf': request.form.get('footing_lf', ''),
+            'walls': walls,
+            'concrete_yds': request.form.get('concrete_yds', ''),
+            'rebar': request.form.get('rebar', ''),
+            'other': request.form.get('other_takeoff', '')
+        }
+        conn.execute("""UPDATE notes SET note_text = ?, takeoff_json = ? WHERE id = ?""",
+                     (note_text, json.dumps(takeoff), note_id))
+        conn.commit()
+        conn.close()
+        flash('Note updated', 'success')
+        return redirect(url_for('job_detail', job_id=note['job_id']))
+    # GET - show edit form
+    takeoff = {}
+    try:
+        takeoff = json.loads(note['takeoff_json'] or '{}')
+    except:
+        pass
+    conn.close()
+    return render_template('edit_note.html', note=note, takeoff=takeoff, job_id=note['job_id'])
+
 @app.route('/panels')
 @login_required
 def panels():
