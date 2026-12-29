@@ -132,6 +132,11 @@
                         <br>
                         <a href="{{ url_for('view_file', file_id=f.id) }}" target="_blank" class="btn">View</a>
                         <a href="{{ url_for('download_file', file_id=f.id) }}" class="btn btn-green">Download</a>
+                        {% if session.role == 'admin' or session.permissions.get('create_jobs') %}
+                        <form method="POST" action="{{ url_for('delete_file', file_id=f.id) }}" style="display:inline;" onsubmit="return confirm('Delete this file?')">
+                            <button type="submit" class="btn" style="background:#dc3545;">Delete</button>
+                        </form>
+                        {% endif %}
                     </div>
                 {% endfor %}
             {% else %}
@@ -155,7 +160,8 @@
         </div>
 
         <div class="card">
-            <h3>Excavation</h3>
+            <h3 style="cursor:pointer;" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'block' : 'none'">Excavation ▾</h3>
+            <div style="display:none;">
             <form method="POST" action="{{ url_for('save_excavation', job_id=job.id) }}">
                 <input type="text" name="elevations" placeholder="Elevations" value="{{ excavation.elevations if excavation else '' }}">
                 <input type="text" name="dig_time" placeholder="Dig time (hours)" value="{{ excavation.dig_time if excavation else '' }}">
@@ -167,20 +173,6 @@
                     {% endfor %}
                 </select>
                 <input type="text" name="garage_jump" placeholder="Garage jump (0-10')" value="{{ excavation.garage_jump if excavation else '' }}">
-                <select name="hauling_contractor">
-                    <option value="">Hauling Contractor</option>
-                    {% for c in contractors %}
-                        <option value="{{ c.value }}" {% if excavation and excavation.hauling_contractor == c.value %}selected{% endif %}>{{ c.value }}</option>
-                    {% endfor %}
-                </select>
-                <input type="text" name="hauling_hours" placeholder="Hauling hours" value="{{ excavation.hauling_hours if excavation else '' }}">
-                <select name="hauling_truck">
-                    <option value="">Truck Type</option>
-                    {% for t in trucks %}
-                        <option value="{{ t.value }}" {% if excavation and excavation.hauling_truck == t.value %}selected{% endif %}>{{ t.value }}</option>
-                    {% endfor %}
-                </select>
-                <input type="text" name="hauling_notes" placeholder="Hauling notes" value="{{ excavation.hauling_notes if excavation else '' }}">
                 <select name="soil_type">
                     <option value="">Soil Type</option>
                     {% for s in soils %}
@@ -189,8 +181,28 @@
                 </select>
                 <textarea name="subsurface" placeholder="Subsurface conditions" rows="2">{{ excavation.subsurface if excavation else '' }}</textarea>
                 <textarea name="notes" placeholder="Excavation notes" rows="2">{{ excavation.notes if excavation else '' }}</textarea>
-                <button type="submit" class="btn">Save Excavation</button>
+
+                <h4 style="cursor:pointer; margin-top:16px;" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'block' : 'none'">Hauling ▾</h4>
+                <div style="display:none; margin-left:10px;">
+                    <select name="hauling_contractor">
+                        <option value="">Hauling Contractor</option>
+                        {% for c in contractors %}
+                            <option value="{{ c.value }}" {% if excavation and excavation.hauling_contractor == c.value %}selected{% endif %}>{{ c.value }}</option>
+                        {% endfor %}
+                    </select>
+                    <input type="text" name="hauling_hours" placeholder="Hauling hours" value="{{ excavation.hauling_hours if excavation else '' }}">
+                    <select name="hauling_truck">
+                        <option value="">Truck Type</option>
+                        {% for t in trucks %}
+                            <option value="{{ t.value }}" {% if excavation and excavation.hauling_truck == t.value %}selected{% endif %}>{{ t.value }}</option>
+                        {% endfor %}
+                    </select>
+                    <input type="text" name="hauling_notes" placeholder="Hauling notes" value="{{ excavation.hauling_notes if excavation else '' }}">
+                </div>
+
+                <button type="submit" class="btn" style="margin-top:12px;">Save Excavation</button>
             </form>
+            </div>
         </div>
 
         <div class="card">
@@ -201,10 +213,16 @@
                     <div class="file-item">
                         <strong>{{ n.username }}</strong> ({{ n.created_date }})<br>
                         {% if n.note_text %}{{ n.note_text }}<br>{% endif %}
-                        {% if t.footing_lf or t.wall_sf or t.concrete_yds or t.rebar or t.other %}
+                        {% if t.footing_lf or t.walls or t.concrete_yds or t.rebar or t.other %}
                             <small style="color:#555;">
                                 {% if t.footing_lf %}Footing: {{ t.footing_lf }} LF &nbsp; {% endif %}
-                                {% if t.wall_sf %}Wall: {{ t.wall_sf }} SF &nbsp; {% endif %}
+                                {% if t.walls %}
+                                    Walls: 
+                                    {% for w in t.walls %}
+                                        {{ w.height }}ft = {{ w.lf }} LF{% if not loop.last %}, {% endif %}
+                                    {% endfor %}
+                                    &nbsp;
+                                {% endif %}
                                 {% if t.concrete_yds %}Concrete: {{ t.concrete_yds }} yds &nbsp; {% endif %}
                                 {% if t.rebar %}Rebar: {{ t.rebar }} &nbsp; {% endif %}
                                 {% if t.other %}Other: {{ t.other }}{% endif %}
@@ -220,12 +238,43 @@
             <form method="POST" action="{{ url_for('add_note', job_id=job.id) }}">
                 <textarea name="note_text" rows="3" placeholder="Notes..."></textarea>
                 <input type="text" name="footing_lf" placeholder="Footing LF">
-                <input type="text" name="wall_sf" placeholder="Wall SF">
+                
+                <div id="wall-heights">
+                    <label>Wall Heights</label>
+                    <div class="wall-row" style="margin-bottom:8px;">
+                        <select name="wall_height" style="width:40%;">
+                            <option value="">Height</option>
+                            {% for h in range(1,13) %}
+                            <option value="{{ h }}">{{ h }} ft</option>
+                            {% endfor %}
+                        </select>
+                        <input type="text" name="wall_lf" placeholder="LF" style="width:40%;">
+                    </div>
+                </div>
+                <button type="button" class="btn" style="background:#6c757d; margin-bottom:10px;" onclick="addWallRow()">+ Add another height</button>
+
                 <input type="text" name="concrete_yds" placeholder="Concrete Yards">
                 <input type="text" name="rebar" placeholder="Rebar">
                 <input type="text" name="other_takeoff" placeholder="Other">
                 <button type="submit" class="btn">Save Note</button>
             </form>
+            <script>
+            function addWallRow() {
+                const div = document.createElement('div');
+                div.className = 'wall-row';
+                div.style.marginBottom = '8px';
+                div.innerHTML = `
+                    <select name="wall_height" style="width:40%;">
+                        <option value="">Height</option>
+                        {% for h in range(1,13) %}
+                        <option value="{{ h }}">{{ h }} ft</option>
+                        {% endfor %}
+                    </select>
+                    <input type="text" name="wall_lf" placeholder="LF" style="width:40%;">
+                `;
+                document.getElementById('wall-heights').appendChild(div);
+            }
+            </script>
         </div>
 
         <div style="text-align: center; color: #aaa; margin-top: 40px;">
