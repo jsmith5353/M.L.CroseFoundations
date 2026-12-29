@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit Note</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #4a4a4a; color: #fff; padding: 20px; margin: 0; }
+        .topbar { background: #222; padding: 10px 12px; margin: -20px -20px 20px -20px; }
+        .topbar a { color: #fff; text-decoration: none; }
+        .card { background: #fff; color: #222; padding: 20px; border-radius: 8px; max-width: 600px; margin: 0 auto; }
+        .btn { background: #0d6efd; color: white; padding: 10px 16px; border: none; border-radius: 6px; text-decoration: none; display: inline-block; }
+        input, select, textarea { width: 100%; padding: 8px; margin: 6px 0; box-sizing: border-box; }
+        .wall-row { display: flex; gap: 8px; margin-bottom: 8px; }
+        .wall-row select, .wall-row input { width: 48%; }
+    </style>
+</head>
+<body>
+    <div class="topbar">
+        <a href="{{ url_for('job_detail', job_id=job_id) }}">← Back to Job</a>
+    </div>
+    <div class="card">
+        <h2>Edit Note</h2>
+        <form method="POST">
+            <textarea name="note_text" rows="3" placeholder="Notes...">{{ note.note_text or '' }}</textarea>
+            <input type="text" name="footing_lf" placeholder="Footing LF" value="{{ takeoff.footing_lf or '' }}">
+            
+            <div id="wall-heights">
+                <label>Wall Heights</label>
+                {% if takeoff.walls %}
+                    {% for w in takeoff.walls %}
+                    <div class="wall-row">
+                        <select name="wall_height">
+                            <option value="">Height</option>
+                            {% for h in range(1,13) %}
+                            <option value="{{ h }}" {% if w.height|string == h|string %}selected{% endif %}>{{ h }} ft</option>
+                            {% endfor %}
+                        </select>
+                        <input type="text" name="wall_lf" placeholder="LF" value="{{ w.lf }}">
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="wall-row">
+                        <select name="wall_height">
+                            <option value="">Height</option>
+                            {% for h in range(1,13) %}
+                            <option value="{{ h }}">{{ h }} ft</option>
+                            {% endfor %}
+                        </select>
+                        <input type="text" name="wall_lf" placeholder="LF">
+                    </div>
+                {% endif %}
+            </div>
+            <button type="button" class="btn" style="background:#6c757d;" onclick="addWallRow()">+ Add another height</button>
+
+            <input type="text" name="concrete_yds" placeholder="Concrete Yards" value="{{ takeoff.concrete_yds or '' }}">
+            <input type="text" name="rebar" placeholder="Rebar" value="{{ takeoff.rebar or '' }}">
+            <input type="text" name="other_takeoff" placeholder="Other" value="{{ takeoff.other or '' }}">
+            <br><br>
+            <button type="submit" class="btn">Save Changes</button>
+            <a href="{{ url_for('job_detail', job_id=job_id) }}" style="margin-left:10px;">Cancel</a>
+        </form>
+    </div>
+    <script>
+    function addWallRow() {
+        const div = document.createElement('div');
+        div.className = 'wall-row';
+        div.innerHTML = `
+            <select name="wall_height" style="width:48%;">
+                <option value="">Height</option>
+                {% for h in range(1,13) %}
+                <option value="{{ h }}">{{ h }} ft</option>
+                {% endfor %}
+            </select>
+            <input type="text" name="wall_lf" placeholder="LF" style="width:48%;">
+        `;
+        document.getElementById('wall-heights').appendChild(div);
+    }
+    </script>
+</body>
+</html>
