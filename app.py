@@ -800,14 +800,45 @@ def download_file(file_id):
         return redirect(url_for('jobs'))
     return send_from_directory(app.config['UPLOAD_FOLDER'], file_rec['stored_name'], as_attachment=True, download_name=file_rec['filename'])
 
+@app.route('/delete_file/<int:file_id>', methods=['POST'])
+@login_required
+def delete_file(file_id):
+    if session.get('role') != 'admin' and not has_permission('create_jobs'):
+        flash('You do not have permission to delete files', 'warning')
+        return redirect(url_for('calendar'))
+    conn = get_db()
+    file_rec = conn.execute("SELECT * FROM files WHERE id = ?", (file_id,)).fetchone()
+    if not file_rec:
+        conn.close()
+        flash('File not found', 'danger')
+        return redirect(url_for('calendar'))
+    job_id = file_rec['job_id']
+    # Delete from disk
+    try:
+        path = os.path.join(app.config['UPLOAD_FOLDER'], file_rec['stored_name'])
+        if os.path.exists(path):
+            os.remove(path)
+    except:
+        pass
+    conn.execute("DELETE FROM files WHERE id = ?", (file_id,))
+    conn.commit()
+    conn.close()
+    flash('File deleted', 'success')
+    return redirect(url_for('job_detail', job_id=job_id))
+
 @app.route('/job/<int:job_id>/note', methods=['POST'])
 @login_required
 def add_note(job_id):
     note_text = request.form.get('note_text', '')
-    # Simple takeoff fields
+    heights = request.form.getlist('wall_height')
+    lfs = request.form.getlist('wall_lf')
+    walls = []
+    for h, lf in zip(heights, lfs):
+        if h and lf:
+            walls.append({'height': h, 'lf': lf})
     takeoff = {
         'footing_lf': request.form.get('footing_lf', ''),
-        'wall_sf': request.form.get('wall_sf', ''),
+        'walls': walls,
         'concrete_yds': request.form.get('concrete_yds', ''),
         'rebar': request.form.get('rebar', ''),
         'other': request.form.get('other_takeoff', '')
